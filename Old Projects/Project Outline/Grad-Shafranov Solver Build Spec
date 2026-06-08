@@ -1,0 +1,958 @@
+# Grad–Shafranov Solver Build Spec for Thesis (for Claude Code)
+
+## 0) Purpose of this file
+
+This document is a comprehensive implementation guide for building the **fixed-boundary Grad–Shafranov (GS) forward solver** needed for the thesis:
+
+**“Calibrated Bayesian uncertainty + identifiability analysis for Grad–Shafranov tokamak equilibrium reconstruction from sparse magnetic diagnostics, enabled by a neural-operator surrogate.”**
+
+The solver is not being built as a generic plasma-physics code for all use cases. It is being built as a **controlled, transparent, thesis-aligned forward operator** that will support:
+
+1. synthetic data generation,
+2. parameterized equilibrium modeling,
+3. forward prediction of magnetic diagnostics,
+4. surrogate training,
+5. Bayesian inversion,
+6. uncertainty quantification,
+7. identifiability analysis,
+8. sensor ablation / sensor-limitation studies.
+
+This file should be treated as the **requirements and design specification** for the codebase.
+
+---
+
+## 1) What the thesis needs the solver for
+
+The thesis studies tokamak equilibrium reconstruction as a **Bayesian inverse problem**.
+
+The experiment-side inverse problem is:
+
+- measured magnetic diagnostics -> infer equilibrium
+
+The thesis-side forward problem is:
+
+- equilibrium parameters -> solve GS -> predict magnetic diagnostics
+
+So the solver must define a forward operator of the form
+
+\[
+G(\theta; I_{\mathrm{coil}}) = y_{\mathrm{pred}}
+\]
+
+where:
+
+- \(\theta\) = unknown equilibrium/profile parameters,
+- \(I_{\mathrm{coil}}\) = known external coil currents or known external magnetic configuration inputs,
+- \(y_{\mathrm{pred}}\) = predicted diagnostic vector.
+
+The solver must therefore do much more than solve a PDE once. It must be usable repeatedly, robustly, and reproducibly as a **dataset generator and inference engine component**.
+
+---
+
+## 2) Core mathematical object
+
+The axisymmetric Grad–Shafranov equation is solved on a 2D poloidal cross-section in \((R,Z)\), not on the full 3D torus.
+
+Recommended governing form:
+
+\[
+\Delta^* \psi(R,Z)
+=
+-\mu_0 R^2 p'(\psi) - F(\psi)F'(\psi)
+\]
+
+with
+
+\[
+\Delta^* \psi
+=
+R\frac{\partial}{\partial R}\left(\frac{1}{R}\frac{\partial \psi}{\partial R}\right)
++\frac{\partial^2 \psi}{\partial Z^2}.
+\]
+
+Equivalent toroidal-current-density form:
+
+\[
+\Delta^* \psi(R,Z) = -\mu_0 R\, j_\phi(\psi).
+\]
+
+The solver should be architected so that it can support either:
+
+- **profile-function form**: \(p'(\psi)\), \(FF'(\psi)\), or
+- **direct source form**: \(j_\phi(\psi)\)
+
+with a clear abstraction layer.
+
+---
+
+## 3) Fixed-boundary scope (required for version 1)
+
+### Required version-1 scope
+Build a **fixed-boundary GS solver**.
+
+That means:
+
+- the plasma domain \(\Omega\) in the \((R,Z)\) plane is prescribed,
+- the plasma boundary \(\partial \Omega\) is known,
+- the boundary is the last closed flux surface (LCFS),
+- the vacuum region outside the plasma is not solved self-consistently in version 1,
+- the solver imposes a fixed flux boundary condition on \(\partial \Omega\).
+
+Use a Dirichlet-type boundary condition:
+
+\[
+\psi(R,Z) = \psi_b \quad \text{on } \partial\Omega
+\]
+
+with \(\psi_b\) treated consistently as the boundary flux level.
+
+### Why fixed-boundary first
+This is essential for the thesis because it:
+
+- reduces dimensionality,
+- removes moving-boundary complexity,
+- makes the inverse problem cleaner,
+- isolates profile identifiability,
+- simplifies dataset generation,
+- is much easier to couple to a surrogate.
+
+---
+
+## 4) What the source literature contributes
+
+This section tells Claude Code what each source is useful for conceptually.
+
+### A. Thesis outline (primary problem framing)
+Use the thesis outline as the authoritative statement of the project goals:
+- tokamaks are diagnosed externally with flux loops, B-probes, and coil currents,
+- the objective is equilibrium reconstruction from sparse magnetics,
+- the inverse problem is ill-posed / weakly identifiable in some directions,
+- the solver must support synthetic data generation,
+- the solver must support surrogate training,
+- the ultimate outputs include calibrated uncertainty and identifiability analysis.
+
+### B. CHEASE paper / documentation
+Use CHEASE-style references for:
+- the structure of GS equilibrium solvers,
+- the interpretation of the **two free functions** in the GS equation,
+- how profile functions are specified numerically,
+- how equilibrium codes separate geometry, profiles, and solving machinery,
+- how practical equilibrium codes think about parameterization.
+
+Takeaway:
+the solver should be written as a modular equilibrium code, not as a single monolithic script.
+
+### C. FreeGS / FreeGS documentation and source
+Use FreeGS as an implementation-style reference for:
+- code organization,
+- equilibrium objects,
+- domain definitions,
+- profile objects,
+- diagnostics,
+- geometry handling,
+- q-profile and equilibrium post-processing hooks.
+
+Takeaway:
+the code should expose clean objects / functions for profiles, geometry, solving, diagnostics, and export.
+
+### D. Xun et al. (“Parameter Estimation of Partial Differential Equation Models”)
+Use this as a conceptual reference for:
+- finite-dimensional parameterization of unknown functions,
+- B-spline expansion logic,
+- Bayesian / penalized fitting around PDE models,
+- how spline coefficients can become the unknown inference variables.
+
+Takeaway:
+this is useful for understanding the **general PDE-inverse-problem template**, even though the thesis will likely spline-parameterize **flux-surface-dependent profiles**, not necessarily the full 2D state field directly.
+
+### E. Fixed-boundary GS solver papers
+Use fixed-boundary solver papers for:
+- precise mathematical statement of the boundary value problem,
+- numerical formulations on known geometries,
+- handling of shaped boundaries,
+- benchmarking and validation ideas.
+
+---
+
+## 5) What the solver must ultimately be capable of
+
+This section is the real requirements list.
+
+### Required high-level capabilities
+
+The solver must be capable of all of the following:
+
+1. define a plasma cross-sectional domain in \((R,Z)\),
+2. represent fixed plasma boundaries,
+3. solve the nonlinear GS equation on that domain,
+4. support parameterized pressure/current source models,
+5. return \(\psi(R,Z)\) on a grid,
+6. compute magnetic-field components from \(\psi\),
+7. compute synthetic magnetic diagnostics,
+8. expose a clean parameter-to-data forward map \(G(\theta)\),
+9. generate large synthetic datasets for surrogate training,
+10. propagate equilibrium parameters to derived physical quantities,
+11. support repeated solves in loops,
+12. support posterior sampling workflows indirectly through a surrogate,
+13. support sensitivity / Jacobian calculations, either directly or through a surrogate-compatible interface,
+14. support identifiability analysis inputs,
+15. support sensor ablation studies.
+
+---
+
+## 6) Geometry requirements
+
+### 6.1 Coordinate system
+Use axisymmetric cylindrical coordinates:
+- \(R\): major-radius coordinate,
+- \(Z\): vertical coordinate.
+
+The PDE domain is a 2D poloidal cross-section.
+
+### 6.2 Required boundary geometry support
+Version 1 should support the following plasma boundaries:
+
+#### (a) circular boundary
+For debugging, testing, and sanity checks.
+
+#### (b) analytic D-shaped boundary
+This should be the main production geometry for thesis experiments.
+
+Recommended parameterization:
+\[
+R(\vartheta)=R_0 + a\cos(\vartheta + \delta\sin\vartheta), \qquad
+Z(\vartheta)=\kappa a\sin\vartheta
+\]
+
+where:
+- \(R_0\): major radius,
+- \(a\): minor radius,
+- \(\kappa\): elongation,
+- \(\delta\): triangularity.
+
+#### (c) arbitrary closed contour from a point cloud
+Optional but highly desirable for extensibility.
+
+### 6.3 Domain discretization
+Use a rectangular computational box:
+\[
+[R_{\min},R_{\max}] \times [Z_{\min},Z_{\max}]
+\]
+with a mask identifying interior plasma points.
+
+Recommended default:
+- finite-difference grid on a rectangular box,
+- boundary represented by mask / level-set / interpolation to nearest grid boundary treatment.
+
+### 6.4 Boundary-condition support
+Required:
+- fixed \(\psi = \psi_b\) on \(\partial \Omega\)
+
+Desirable later:
+- support shifted/scaled boundary flux normalization,
+- support automatic normalization to \(\psi_{\text{axis}}\) and \(\psi_b\).
+
+---
+
+## 7) Parameterization requirements
+
+This is critical. The code must support finite-dimensional parameterizations of the unknown GS source structure.
+
+### 7.1 Recommended default parameterization path
+Support both:
+
+#### Option A: direct toroidal current profile
+\[
+j_\phi(\bar\psi) \approx \sum_{k=1}^K c_k B_k(\bar\psi)
+\]
+
+#### Option B: GS free-function parameterization
+\[
+p'(\bar\psi) \approx \sum_{k=1}^K a_k B_k(\bar\psi), \qquad
+FF'(\bar\psi) \approx \sum_{k=1}^K b_k \widetilde B_k(\bar\psi)
+\]
+
+where:
+\[
+\bar\psi = \frac{\psi-\psi_{\text{axis}}}{\psi_b-\psi_{\text{axis}}} \in [0,1].
+\]
+
+### 7.2 Why this is needed
+The inverse problem should not invert directly for every grid value of \(\psi\). Instead, it should invert for a lower-dimensional parameter vector:
+\[
+\theta = (a_1,\dots,a_K,b_1,\dots,b_K)
+\]
+or
+\[
+\theta = (c_1,\dots,c_K)
+\]
+depending on chosen source model.
+
+### 7.3 Basis support
+The code should support at minimum:
+- low-order polynomials,
+- cubic B-splines,
+- piecewise-linear basis as a fallback/debug option.
+
+### 7.4 Constraints / prior-friendly structure
+The parameterization should allow the future imposition of:
+- smoothness,
+- boundedness,
+- positivity where physically appropriate,
+- monotonicity where appropriate,
+- endpoint constraints.
+
+This matters because the thesis requires Bayesian priors and identifiability analysis.
+
+### 7.5 Recommended design
+Implement profile models as classes, for example:
+- `ProfileModel`
+- `DirectJphiSplineProfile`
+- `GSFreeFunctionSplineProfile`
+- `PolynomialProfile`
+
+Each should expose methods such as:
+- `jphi(psinorm)`
+- `pprime(psinorm)`
+- `ffprime(psinorm)`
+- `parameter_vector()`
+- `set_parameter_vector(theta)`
+- `evaluate_on_flux(psinorm)`
+
+---
+
+## 8) Numerical-solver requirements
+
+### 8.1 Recommended version-1 method
+Use a **finite-difference method on a rectangular \(R,Z\) grid with interior masking**.
+
+Reason:
+- simplest to implement,
+- good for rapid experimentation,
+- easy to connect to dataset generation,
+- compatible with fixed-boundary studies,
+- easier for Claude Code to implement robustly.
+
+### 8.2 Discrete operator
+The code must discretize
+\[
+\Delta^* \psi
+=
+R \partial_R\left(\frac{1}{R}\partial_R\psi\right)+\partial_Z^2\psi
+\]
+carefully, including the \(R\)-dependent coefficient structure.
+
+Required:
+- second-order accurate finite-difference stencil at minimum.
+
+Desirable:
+- optional higher-order stencils later.
+
+### 8.3 Nonlinearity handling
+Because the source term depends on \(\psi\) through \(\bar\psi(\psi)\), the PDE is nonlinear.
+
+Required support:
+- Picard / fixed-point iteration,
+- under-relaxation,
+- convergence monitoring.
+
+Desirable later:
+- Newton or quasi-Newton method.
+
+### 8.4 Convergence logic
+The code must include:
+- residual norm calculation,
+- max-iteration safeguards,
+- under-relaxation parameter,
+- convergence tolerance,
+- diagnostic logs per iteration.
+
+### 8.5 Normalization handling
+The solver should consistently handle:
+- \(\psi_b\),
+- \(\psi_{\text{axis}}\),
+- normalized flux \(\bar\psi\).
+
+This is nontrivial because \(\bar\psi\) depends on the magnetic-axis value of \(\psi\), which itself is determined by the solve.
+
+Required:
+- robust magnetic-axis detection,
+- normalized-flux update each nonlinear iteration or at controlled intervals.
+
+---
+
+## 9) Magnetic-field reconstruction requirements
+
+Once \(\psi(R,Z)\) is solved, the code must be able to compute magnetic-field quantities.
+
+Required formulas:
+\[
+B_R = -\frac{1}{R}\frac{\partial \psi}{\partial Z}, \qquad
+B_Z = \frac{1}{R}\frac{\partial \psi}{\partial R}
+\]
+
+and if \(F(\psi)\) is modeled,
+\[
+B_\phi = \frac{F(\psi)}{R}.
+\]
+
+The code must provide routines to compute:
+- \(B_R(R,Z)\),
+- \(B_Z(R,Z)\),
+- \(B_\phi(R,Z)\) if available,
+- \(|B|\),
+- gradients of \(\psi\).
+
+---
+
+## 10) Diagnostic forward-model requirements
+
+This is essential for the thesis.
+
+The solver must not stop at \(\psi\). It must map equilibrium -> synthetic observables.
+
+### 10.1 Magnetic probes
+Support pointwise magnetic measurements at specified locations:
+- local \(B_R\),
+- local \(B_Z\),
+- optionally projected field along a probe direction.
+
+### 10.2 Flux loops
+Support integrated flux / local poloidal-flux-type readings consistent with the fixed-boundary synthetic-data setup.
+
+### 10.3 Coil-current inputs
+Treat coil currents / external magnetic configuration as known inputs to the forward model, not as the primary inferred unknowns in version 1.
+
+### 10.4 Observation vector assembly
+The code must produce a clean observation vector
+\[
+y_{\mathrm{pred}} \in \mathbb{R}^m
+\]
+assembled from selected diagnostics in a configurable order.
+
+### 10.5 Noise model support
+The code should support synthetic noise injection:
+\[
+y = y_{\mathrm{pred}} + \varepsilon
+\]
+with at least:
+- independent Gaussian noise,
+- diagonal covariance,
+- user-configurable standard deviations per sensor type.
+
+Desirable later:
+- full covariance.
+
+---
+
+## 11) Derived equilibrium-quantity requirements
+
+The solver must support extracting physically meaningful outputs beyond \(\psi\).
+
+### Required derived outputs
+1. magnetic-axis location,
+2. flux-surface contours,
+3. plasma-boundary representation,
+4. toroidal current density \(j_\phi(R,Z)\),
+5. profile functions in normalized flux,
+6. total plasma current (if modeled consistently),
+7. basic shape summaries.
+
+### Strongly desirable outputs
+1. safety factor \(q(\psi)\),
+2. poloidal beta,
+3. internal inductance proxies,
+4. flux-surface area / volume summaries,
+5. radial profile summaries.
+
+### Why these matter
+The thesis will perform UQ and identifiability not only on the primary parameter vector but also on derived quantities. So the code must make it easy to map posterior samples of parameters to:
+- flux surfaces,
+- current-density structure,
+- boundary/shape summaries,
+- possibly q-profile information.
+
+---
+
+## 12) Solver API requirements
+
+The code should be organized as a reusable library, not just notebooks.
+
+### 12.1 Required object/function layers
+Recommended modules:
+- `geometry.py`
+- `profiles.py`
+- `operator.py`
+- `solver.py`
+- `diagnostics.py`
+- `postprocess.py`
+- `dataset.py`
+- `io.py`
+- `validation.py`
+- `config.py`
+
+### 12.2 Suggested main classes
+- `PlasmaBoundary`
+- `CircularBoundary`
+- `DShapeBoundary`
+- `ProfileModel`
+- `EquilibriumState`
+- `GradShafranovOperator`
+- `FixedBoundaryGSSolver`
+- `DiagnosticSet`
+- `ForwardModel`
+- `SyntheticDatasetGenerator`
+
+### 12.3 Required top-level forward call
+There should be one clean high-level interface such as:
+
+```python
+result = forward_model.solve(theta, coil_inputs, sensor_config)
+```
+
+where `result` contains:
+- `psi_grid`
+- `R_grid`
+- `Z_grid`
+- `B_R`
+- `B_Z`
+- `B_phi` (if modeled)
+- `axis_location`
+- `profiles`
+- `diagnostic_vector`
+- metadata / convergence info
+
+---
+
+## 13) Data-generation requirements for surrogate training
+
+This is central to the thesis.
+
+### 13.1 Dataset generation
+The code must support:
+- sampling parameter vectors \(\theta\) from configurable priors,
+- solving the equilibrium for each sample,
+- computing diagnostics,
+- injecting synthetic noise,
+- saving training datasets.
+
+### 13.2 Storage format
+Support at least:
+- NumPy `.npz`,
+- JSON/YAML config snapshots,
+- optional HDF5.
+
+### 13.3 Dataset contents
+Each generated sample should include:
+- parameter vector,
+- profile coefficients,
+- geometry parameters,
+- coil inputs,
+- \(\psi\) summary or full grid if needed,
+- magnetic-axis location,
+- diagnostic vector,
+- noise-free and noisy observations,
+- convergence flags.
+
+### 13.4 Batch operation
+The dataset generator must support repeated, automated runs with reproducible random seeds.
+
+---
+
+## 14) Inverse-problem compatibility requirements
+
+The solver is being built for a Bayesian inverse problem, so the interface must support that.
+
+### 14.1 Unknown-vector design
+The code must expose a well-defined parameter vector \(\theta\) that can be used in:
+- MAP optimization,
+- Laplace approximation,
+- MCMC,
+- surrogate training.
+
+### 14.2 Prior compatibility
+The parameterization should be compatible with:
+- Gaussian priors on coefficients,
+- truncated priors,
+- hierarchical scale priors,
+- smoothness penalties / difference penalties.
+
+### 14.3 Surrogate compatibility
+The forward-model interface should make it straightforward to train:
+- an MLP baseline,
+- a DeepONet-like model,
+- an FNO-like surrogate later if desired.
+
+The simplest initial surrogate target is:
+\[
+\theta \mapsto y_{\mathrm{pred}}
+\]
+
+Potential richer target later:
+\[
+(\theta,\text{sensor query}) \mapsto \text{diagnostic value}
+\]
+
+### 14.4 Identifiability compatibility
+The code should make it easy to compute:
+- parameter sensitivities,
+- local finite-difference Jacobians,
+- or surrogate-based autodiff Jacobians later.
+
+This supports:
+\[
+I(\theta) \approx J(\theta)^T \Sigma^{-1} J(\theta)
+\]
+
+for identifiability studies.
+
+---
+
+## 15) Validation and testing requirements
+
+The code must include serious numerical and physical validation.
+
+### 15.1 Numerical checks
+Required:
+- residual checks,
+- iteration convergence checks,
+- grid-refinement tests,
+- symmetry checks for circular cases,
+- boundary-condition verification.
+
+### 15.2 Physics sanity checks
+Required:
+- reasonable nested flux surfaces,
+- axis located inside plasma,
+- no grossly pathological field behavior for standard cases,
+- expected qualitative behavior under parameter variation.
+
+### 15.3 Regression tests
+Required:
+- deterministic tests with fixed seeds,
+- repeated solve consistency,
+- serialization / deserialization tests,
+- profile evaluation tests.
+
+### 15.4 Benchmarking
+Desirable:
+- compare against simple known equilibria,
+- compare against outputs from an existing code or reference data later,
+- compare circular-limit behavior to expected symmetry structure.
+
+---
+
+## 16) Version-1 non-goals
+
+To keep the thesis on schedule, version 1 does **not** need to include:
+
+- full free-boundary vacuum-region coupling,
+- X-point / diverted equilibria,
+- limiter-plasma contact modeling,
+- full real-time control machinery,
+- full experimental-data ingestion,
+- production-grade EFIT replacement,
+- industrial-strength mesh adaptivity,
+- full infinite-dimensional Bayesian machinery,
+- perfect q-profile support if that slows core thesis progress.
+
+These may be stretch goals.
+
+---
+
+## 17) Recommended implementation order
+
+Claude Code should implement in this order.
+
+### Phase 1: geometry + grids
+- rectangular \(R,Z\) grid,
+- circular and D-shaped boundaries,
+- interior mask,
+- boundary handling utilities.
+
+### Phase 2: operator + simple source model
+- discrete GS operator,
+- direct prescribed source \(j_\phi(R,Z)\) or simple \(j_\phi(\bar\psi)\),
+- nonlinear fixed-boundary solver loop.
+
+### Phase 3: normalized-flux logic
+- magnetic-axis detection,
+- \(\bar\psi\) construction,
+- source evaluation in normalized flux.
+
+### Phase 4: profile models
+- polynomial profiles,
+- spline-based \(j_\phi(\bar\psi)\),
+- spline-based \(p'(\bar\psi)\), \(FF'(\bar\psi)\).
+
+### Phase 5: post-processing
+- \(B_R, B_Z, B_\phi\),
+- flux surfaces,
+- current density,
+- axis reporting.
+
+### Phase 6: diagnostics
+- synthetic probe readings,
+- synthetic flux-loop values,
+- observation-vector assembly,
+- configurable sensor layouts.
+
+### Phase 7: dataset generation
+- parameter sampling,
+- batch solving,
+- noise injection,
+- file export.
+
+### Phase 8: thesis-facing interfaces
+- forward operator wrapper,
+- Jacobian utilities,
+- hooks for surrogate training and Bayesian inversion.
+
+---
+
+## 18) Recommended default technical choices
+
+Unless there is a strong reason otherwise, use these defaults.
+
+### Language
+Python
+
+### Core numerical libraries
+- NumPy
+- SciPy
+- Matplotlib
+- optionally Shapely for geometry utilities if needed
+- optionally JAX later, but not required for version 1
+
+### Recommended profile basis
+- cubic B-splines for flexible profile modeling,
+- low-order polynomials as a simpler baseline.
+
+### Recommended initial unknown parameter vector
+A small-dimensional spline coefficient vector for direct \(j_\phi(\bar\psi)\) is the easiest first inversion-ready model.
+
+Then extend to
+- \(p'(\bar\psi)\),
+- \(FF'(\bar\psi)\).
+
+### Recommended boundary family
+Start with circular, then D-shaped.
+
+### Recommended solver strategy
+Picard iteration + under-relaxation.
+
+---
+
+## 19) File / package structure recommendation
+
+```text
+gs_solver/
+    __init__.py
+    config.py
+    geometry.py
+    grids.py
+    profiles.py
+    operator.py
+    solver.py
+    diagnostics.py
+    postprocess.py
+    dataset.py
+    io.py
+    validation.py
+    plotting.py
+    examples/
+        demo_circular.py
+        demo_dshape.py
+        demo_dataset_generation.py
+        demo_forward_operator.py
+    tests/
+        test_geometry.py
+        test_profiles.py
+        test_operator.py
+        test_solver.py
+        test_diagnostics.py
+        test_dataset.py
+```
+
+---
+
+## 20) Exact outputs the solver should expose
+
+The code should expose a result object with fields like:
+
+- `R`
+- `Z`
+- `psi`
+- `psinorm`
+- `mask`
+- `boundary_points`
+- `axis_R`
+- `axis_Z`
+- `psi_axis`
+- `psi_boundary`
+- `BR`
+- `BZ`
+- `Bphi`
+- `jphi`
+- `pprime`
+- `ffprime`
+- `profile_parameters`
+- `diagnostic_vector`
+- `diagnostic_metadata`
+- `converged`
+- `iterations`
+- `residual_history`
+
+This is extremely important for downstream UQ work.
+
+---
+
+## 21) What the solver should enable in the thesis
+
+The solver should directly enable the following thesis figures / analyses:
+
+1. **truth vs reconstruction** comparisons,
+2. profile uncertainty bands,
+3. posterior uncertainty in flux surfaces,
+4. posterior uncertainty in current-density structure,
+5. sensor-ablation studies,
+6. identifiability spectra from local Jacobian / Fisher approximations,
+7. calibration studies using synthetic truths,
+8. posterior predictive checks,
+9. surrogate-training datasets and held-out evaluations.
+
+---
+
+## 22) Comprehensive capability checklist
+
+The final solver should be capable of all of the following.
+
+### Physics / PDE
+- [ ] solve fixed-boundary GS on a 2D \((R,Z)\) domain
+- [ ] support nonlinear source terms depending on normalized flux
+- [ ] support direct \(j_\phi(\bar\psi)\) parameterization
+- [ ] support \(p'(\bar\psi)\) and \(FF'(\bar\psi)\) parameterization
+
+### Geometry
+- [ ] circular plasma boundary
+- [ ] D-shaped plasma boundary
+- [ ] configurable domain box
+- [ ] boundary mask / inside-outside logic
+
+### Numerics
+- [ ] finite-difference discretization
+- [ ] nonlinear iteration
+- [ ] convergence control
+- [ ] residual history
+- [ ] error handling for non-convergence
+
+### Profiles
+- [ ] polynomial profiles
+- [ ] spline profiles
+- [ ] normalized-flux evaluation
+- [ ] coefficient-vector interface
+
+### Outputs
+- [ ] \(\psi(R,Z)\)
+- [ ] magnetic-axis location
+- [ ] magnetic-field components
+- [ ] flux contours
+- [ ] current-density map
+- [ ] derived profile summaries
+
+### Diagnostics
+- [ ] B-probe predictions
+- [ ] flux-loop predictions
+- [ ] configurable sensor placement
+- [ ] observation-vector assembly
+
+### Data generation
+- [ ] parameter sampling
+- [ ] noise injection
+- [ ] batch generation
+- [ ] reproducible seeds
+- [ ] export to file
+
+### Inverse/UQ readiness
+- [ ] clean forward map \(G(\theta)\)
+- [ ] parameter-vector exposure
+- [ ] prior-friendly parameterization
+- [ ] Jacobian/sensitivity hook
+- [ ] surrogate-training compatibility
+
+### Validation
+- [ ] unit tests
+- [ ] benchmark examples
+- [ ] grid-refinement tests
+- [ ] boundary-condition checks
+
+---
+
+## 23) Important conceptual guidance for Claude Code
+
+### 23.1 Do not confuse what is solved for vs what is parameterized
+The PDE unknown field is \(\psi(R,Z)\), but the inverse problem should usually be posed over a lower-dimensional parameter vector describing the source profiles.
+
+### 23.2 Do not directly invert for every grid value of \(\psi\) in version 1
+That is unnecessary and poorly aligned with the thesis.
+
+### 23.3 Keep the code transparent
+The thesis needs interpretability, reproducibility, and the ability to explain every modeling choice.
+
+### 23.4 Favor modularity over premature optimization
+A clear modular solver is more valuable than an over-engineered fast solver at this stage.
+
+### 23.5 Make every major object serializable
+This will help with dataset generation, experiment tracking, and downstream analysis.
+
+---
+
+## 24) Final recommended minimal thesis-ready version
+
+If development time becomes limited, the minimum thesis-ready solver should include:
+
+1. fixed-boundary circular and D-shaped geometry,
+2. finite-difference GS solver,
+3. direct \(j_\phi(\bar\psi)\) spline parameterization,
+4. \(\psi\), \(B_R\), \(B_Z\) outputs,
+5. magnetic-axis detection,
+6. B-probe and flux-loop synthetic diagnostics,
+7. batch dataset generation,
+8. clean forward map \(G(\theta)\),
+9. result serialization,
+10. validation tests.
+
+That minimum version is sufficient to:
+- generate synthetic data,
+- train a surrogate,
+- perform Bayesian inversion on parameterized equilibria,
+- and run uncertainty/identifiability analyses.
+
+---
+
+## 25) Stretch-goal extensions
+
+Only after the minimum system works robustly should Claude Code extend to:
+
+- \(p'(\bar\psi)\) + \(FF'(\bar\psi)\) full free-function representation,
+- q-profile computation,
+- arbitrary boundary input,
+- richer diagnostics,
+- export to standard equilibrium file formats,
+- compatibility with existing GS-code ecosystems,
+- free-boundary / vacuum coupling.
+
+---
+
+## 26) Final instruction to Claude Code
+
+Build a **transparent, testable, thesis-oriented fixed-boundary Grad–Shafranov forward solver** whose main purpose is to map low-dimensional equilibrium parameters to synthetic magnetic diagnostics and derived equilibrium quantities, in a form suitable for surrogate modeling, Bayesian inversion, uncertainty quantification, and identifiability analysis.
+
+Do not optimize for maximum plasma-physics realism first.
+Optimize for:
+- correctness,
+- modularity,
+- explainability,
+- synthetic-data generation,
+- inverse-problem compatibility,
+- and downstream thesis utility.

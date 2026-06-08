@@ -1,0 +1,42 @@
+{
+  "class": "MLPSurrogate",
+  "n_hidden": 64,
+  "n_layers": 3,
+  "n_restarts": 3,
+  "max_steps": 10000,
+  "batch_size": 128,
+  "lr": 0.001,
+  "seed_base": 0,
+  "early_stop_patience": 0,
+  "val_eval_every": 200,
+  "fit_report": {
+    "surrogate_name": "MLPSurrogate",
+    "train_rmse": 0.0005366445242246735,
+    "val_rmse": 0.0005570382391077438,
+    "n_train": 6600,
+    "n_val": 2200,
+    "fit_time_sec": 98.38186854124069,
+    "extras": {
+      "n_hidden": 64,
+      "n_layers": 3,
+      "n_restarts": 3,
+      "max_steps": 10000,
+      "batch_size": 128,
+      "lr": 0.001,
+      "seed_base": 0,
+      "best_restart_index": 0,
+      "per_restart_val_rmse_normalised": [
+        0.004710837017816077,
+        0.004933837555312363,
+        0.0054729211202712924
+      ],
+      "best_val_rmse_normalised": 0.004710837017816077
+    }
+  },
+  "library_versions": {
+    "jax": "0.8.2",
+    "equinox": "0.13.8",
+    "optax": "0.2.8",
+    "numpy": "2.4.0"
+  }
+}

@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "free_boundary_gs"
+version = "0.1.0"
+description = "Free-boundary Grad-Shafranov solver wrapping FreeGS; same API as gs_solver.FixedBoundaryGSSolver"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy>=1.24",
+    "scipy>=1.10",
+    "matplotlib>=3.7",
+    "freegs>=0.8",
+]
+# Note: gs_solver is a sibling package, not on PyPI.
+# tests/conftest.py adds it to sys.path; downstream scripts must do the
+# same or install it editably.
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["free_boundary_gs*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-v"

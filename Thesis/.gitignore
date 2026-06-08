@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.ipynb_checkpoints/
+
+# Caches / tooling
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.DS_Store
+.vscode/
+
+# Experiment outputs and raw data (see THESIS_SPEC.md §7.3, §8).
+# Outputs are reproducible from configs + seeds; never overwrite, never commit.
+runs/
+data/raw/
+data/processed/
+*.npz
+*.h5
+*.hdf5
+
+# Keep directory structure for empty tracked dirs.
+!data/manifests/
+!**/.gitkeep
+
+# Env
+.env
+*.egg-link

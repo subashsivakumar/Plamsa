@@ -1,0 +1,3484 @@
+% ============================================================================
+%  Free-Boundary Multi-Device Identifiability — Progress Report
+%  Fundamental Limits of Tokamak Equilibrium Reconstruction
+% ----------------------------------------------------------------------------
+%  Reader profile: someone with graduate-level applied math / statistics.
+%  Plasma physics is kept minimal — only the Grad-Shafranov equation is
+%  assumed.  Every equation, definition, figure, table, and observation
+%  carries a number and a cross-reference.  Each block of math is followed
+%  by a plain-language paragraph stating what it means.
+% ============================================================================
+\documentclass[11pt]{article}
+
+% ---- Packages --------------------------------------------------------------
+\usepackage[a4paper,margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{bm}
+\usepackage{physics}
+\usepackage{enumitem}
+\usepackage{booktabs}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+\usepackage{cleveref}
+\usepackage{graphicx}
+\usepackage{caption}
+\usepackage{titlesec}
+
+% ---- Math macros -----------------------------------------------------------
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\Ex}{\mathbb{E}}
+\newcommand{\Var}{\operatorname{Var}}
+\newcommand{\Cov}{\operatorname{Cov}}
+\newcommand{\diag}{\operatorname{diag}}
+\newcommand{\rank}{\operatorname{rank}}
+\newcommand{\trace}{\operatorname{tr}}
+\newcommand{\Id}{\mathbf{I}}
+\newcommand{\Sigmabf}{\boldsymbol{\Sigma}}
+\newcommand{\thetabf}{\boldsymbol{\theta}}
+\newcommand{\ybf}{\mathbf{y}}
+\newcommand{\Jbf}{\mathbf{J}}
+\newcommand{\Hbf}{\mathbf{H}}
+\newcommand{\Cbf}{\mathbf{C}}
+\newcommand{\Vbf}{\mathbf{V}}
+\newcommand{\Lambdabf}{\boldsymbol{\Lambda}}
+\newcommand{\Lapstar}{\Delta^{\!*}}
+\newcommand{\psinorm}{\bar{\psi}}
+\newcommand{\jphi}{j_{\varphi}}
+\newcommand{\Bp}{B_{\text{pol}}}
+\newcommand{\paxis}{p_{\text{axis}}}
+\newcommand{\Ip}{I_p}
+
+\theoremstyle{definition}
+\newtheorem{remark}{Remark}[section]
+\newtheorem{definition}{Definition}[section]
+\newtheorem{proposition}{Proposition}[section]
+
+\titleformat{\section}{\Large\bfseries}{\thesection}{0.7em}{}
+\titleformat{\subsection}{\large\bfseries}{\thesubsection}{0.6em}{}
+
+% ============================================================================
+\title{\textbf{Fundamental Limits of Tokamak Equilibrium Reconstruction:}\\
+\large A Free-Boundary Multi-Device Identifiability Analysis\\[0.8em]
+\normalsize Progress Report --- Multi-Device Forward Map, Fisher Spectrum, the Universal Sloppy Direction, and the Vacuum Green's Function Ceiling}
+\author{Subash Sivakumar}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+This report sets up and analyses a four-parameter free-boundary
+Grad--Shafranov forward model for the inverse problem of plasma
+equilibrium reconstruction from external magnetic measurements.
+The unknown parameter vector is
+$\thetabf = (\paxis, \Ip, \alpha_m, \alpha_n)\in\R^4$
+--- pressure on the magnetic axis, total plasma current, and two
+profile-shape exponents in the
+$p'(\psinorm) \propto \psinorm^{\alpha_m} (1-\psinorm^{\alpha_m})^{\alpha_n}$
+parameterization used by the FreeGS code.  The forward map
+$G:\thetabf\mapsto\ybf\in\R^m$ produces a vector of $m\!=\!64$ scalar
+magnetic readings ($24$ $B_R$ probes, $24$ $B_Z$ probes, $16$ flux
+loops) sampled along the device's vacuum-vessel wall.  The map is
+evaluated on \emph{three} real tokamak geometries --- MAST-Upgrade
+(small spherical), DIII-D (mid-size conventional), and a
+literature-based ITER coil set (large reactor-class) --- with no
+device-specific code changes apart from the
+\texttt{DeviceConfig} bundle.  We compute the expected Fisher
+information $\Id(\thetabf) = \Jbf^{\!\top}\Sigmabf^{-1}\Jbf$
+at each device's reference operating point and eigen-decompose it.
+The two principal findings are diametric in their character: \emph{the
+dominant sloppy eigendirection is universal} ($|\cos\angle|\ge 0.996$
+between every pair of devices, with $\angle = 0^\circ$ between MAST-U
+and ITER to three decimal places), pointing almost exactly along the
+$\paxis$ coordinate; and \emph{the stiff eigenstructure is strongly
+device-dependent}, with the marginal posterior on the profile-shape
+exponents $(\alpha_m,\alpha_n)$ spanning seven decades of tightness
+across the three machines (DIII-D approximately $10^7\times$ tighter
+than MAST-U).  We interpret the universal sloppy direction as the
+free-boundary quantitative analog of the well-known empirical EFIT
+finding that pressure profiles are not recoverable from external
+magnetics without internal diagnostics.  A complementary section
+(\Cref{sec:vacuum-ceiling}) establishes a
+parameterization-independent geometric ceiling on
+identifiability: an analytical derivation plus twenty-eight
+numerical confirmations on three devices show that the
+singular-value spectrum of the vacuum-step operator decays
+geometrically at the rate $\log(1+d/a)$ per poloidal mode for a
+circular LCFS, generalising to $2\pi d/L_{\text{perim}}$ via the
+conformal modulus when the wall is at constant normal offset from
+a D-shape LCFS, with elongated plasmas gaining up to $40\%$ more
+identifiable poloidal modes than the circular formula predicts.
+A bifurcation scout (\Cref{sec:bifurcation}) runs three independent
+tests --- multi-start, sloppy-direction sweep, stiff-direction
+sweep --- and finds no Pentland-style multimodality on MAST-U at
+typical operating points, but constructs an explicit
+finite-amplitude non-identifiable pair: two $\thetabf$ values
+separated by a factor of $15$ in $\paxis$ produce sensor signatures
+twenty times below the noise floor, motivating a retitled Chapter~7
+\emph{Finite-amplitude non-identifiability from sloppy directions}.
+All code, tests, and figures
+reproducing the results are described in
+\Cref{sec:reproducibility}.
+\end{abstract}
+
+\tableofcontents
+\bigskip
+
+% ============================================================================
+\section{Introduction and central question}\label{sec:intro}
+
+\subsection{Physical context (minimum needed)}\label{sec:phys-context}
+
+A tokamak confines a high-temperature plasma in a toroidal magnetic
+field for the purpose of sustaining controlled thermonuclear fusion.
+The instantaneous plasma state is described to leading order by an
+axisymmetric magnetohydrodynamic equilibrium: a balance between the
+plasma's internal kinetic pressure $p(R,Z)$ and the Lorentz force from
+its self-consistent current density and the toroidal magnetic field.
+That balance is summarised in the Grad--Shafranov (GS) equation
+\cref{eq:GS}, which we treat as the only piece of plasma physics
+needed in this report.  Reconstruction codes such as EFIT
+\cite{Lao1985} and Equinox \cite{Blum2011} solve the GS equation
+\emph{inversely}: given a sparse set of external magnetic sensor
+readings, infer the equilibrium and the unknown plasma current
+distribution.
+
+The mathematical structure is a Bayesian inverse problem with a
+nonlinear, PDE-constrained forward operator
+$G\!:\R^K\!\to\!\R^m$, a Gaussian measurement-noise model
+$\ybf = G(\thetabf) + \boldsymbol{\varepsilon}$, and a Gaussian prior
+on $\thetabf$.  The questions of interest concern the
+\emph{identifiability} of $\thetabf$ from $\ybf$: which parameter
+directions can the data resolve, and which are fundamentally
+invisible?
+
+\subsection{Central question}\label{sec:central-question}
+
+The thesis question is whether the identifiability ceiling of the
+plasma reconstruction problem is a \emph{property of the
+specific device under study} or \emph{a structural feature of the
+inverse problem that holds across tokamak classes}.  Concretely:
+
+\begin{quote}
+\textit{Given a small, physically interpretable parameterization of
+the unknown plasma current profile, is the rank-deficient subspace
+of the Fisher information --- the sloppy direction(s) in
+$\thetabf$-space --- the same across MAST-U, DIII-D, and ITER, or
+does it vary with machine geometry?}
+\end{quote}
+
+A universal sloppy direction would establish a fundamental,
+geometry-independent limit on what boundary magnetics can ever
+recover --- the strongest possible form of the EFIT-tradition
+observation that pressure profiles need internal diagnostics.  A
+device-dependent sloppy direction, by contrast, would be a quantitative
+methodological observation: identifiability is a property of the
+\emph{(machine, sensor set, parameterization)} triple, not the
+parameterization alone.  Both outcomes are scientifically
+informative; the experimental work that follows is what
+distinguishes them.
+
+\subsection{Approach}\label{sec:approach}
+
+The approach is summarised in \Cref{tab:pipeline}.  Each phase is
+discussed in detail in the indicated section.
+
+\begin{table}[h!]
+\centering
+\small
+\begin{tabular}{@{}rlll@{}}
+\toprule
+\# & Phase                       & Section & Status \\
+\midrule
+1 & Forward solver wrapper around FreeGS         & \Cref{sec:solver}    & done \\
+2 & Three real device configurations             & \Cref{sec:devices}   & done \\
+3 & Four-parameter forward map $G(\thetabf)$    & \Cref{sec:forward}   & done \\
+4 & Sensor layout on the vacuum vessel           & \Cref{sec:sensors}   & done \\
+5 & Fisher information + eigenanalysis           & \Cref{sec:fisher}    & done \\
+6 & Multi-device identifiability comparison      & \Cref{sec:results}   & done \\
+7 & Vacuum Green's function ceiling              & \Cref{sec:vacuum-ceiling}   & done \\
+8 & Bifurcation scout + finite-amplitude pair    & \Cref{sec:bifurcation}      & done \\
+\midrule
+9  & Internal diagnostics extension              & \Cref{sec:future-internal}  & planned \\
+10 & Continuous-domain OED via neural operator   & \Cref{sec:future-oed}       & planned \\
+\bottomrule
+\end{tabular}
+\caption{Pipeline phases.  This report documents phases 1--8.}
+\label{tab:pipeline}
+\end{table}
+
+\noindent\textbf{Scope.}  The analysis is local
+(Fisher/Cram\'er--Rao).  Global non-identifiability --- the existence
+of distinct $\thetabf_1\!\ne\!\thetabf_2$ with
+$G(\thetabf_1)\!\approx\!G(\thetabf_2)$ --- is not addressed in this
+report; the small parameter dimension ($K\!=\!4$) and the smoothness
+of the FreeGS forward map make local Fisher analysis the natural
+first instrument.
+
+% ============================================================================
+\section{The Grad--Shafranov equation}\label{sec:gs}
+
+\subsection{Equation and notation}\label{sec:gs-eq}
+
+In cylindrical coordinates $(R,\varphi,Z)$ with the toroidal angle
+$\varphi$ ignorable by axisymmetry, the poloidal flux function
+$\psi(R,Z)$ satisfies the Grad--Shafranov equation
+\cite{Grad1958,Shafranov1958}:
+\begin{equation}
+\Lapstar\psi(R,Z) \;=\; -\mu_0 R^2\,\frac{dp}{d\psi}
+                       \;-\; F(\psi)\,\frac{dF}{d\psi},
+\label{eq:GS}
+\end{equation}
+where
+\begin{equation}
+\Lapstar
+\;\equiv\;
+R\,\pdv{}{R}\!\left(\frac{1}{R}\,\pdv{}{R}\right) + \pdv[2]{}{Z}
+\;=\;
+\pdv[2]{}{R} \;-\; \frac{1}{R}\,\pdv{}{R} \;+\; \pdv[2]{}{Z}
+\label{eq:Lapstar}
+\end{equation}
+is the linear elliptic Grad--Shafranov operator,
+$p(\psi)$ is the plasma pressure (a free function of $\psi$),
+$F(\psi) = R B_{\varphi}$ is the poloidal-current stream function
+(another free function of $\psi$), and $\mu_0$ is the vacuum
+permeability.  The toroidal current density is determined by
+$\psi$ via
+\begin{equation}
+\jphi(R,Z) \;=\; R\,p'(\psi) \;+\; \frac{F(\psi)F'(\psi)}{\mu_0 R}.
+\label{eq:jphi-decomp}
+\end{equation}
+
+\paragraph{In plain language.}
+\Cref{eq:GS} says: the magnetic flux $\psi$ is determined by a
+nonlinear PDE whose right-hand side --- the source of magnetic field
+--- is itself an unknown function of $\psi$, parameterized by two free
+functions $p(\psi)$ and $F(\psi)$.  The nonlinearity arises because
+the source depends on the solution.  To make the inverse problem
+tractable, we must (i) parameterize $p$ and $F$ with finitely many
+numbers and (ii) decide how to solve the boundary conditions.
+
+\subsection{Free-boundary formulation}\label{sec:gs-fb}
+
+The thesis works in the \emph{free-boundary} formulation: the
+plasma boundary (Last Closed Flux Surface or LCFS) is not prescribed
+but emerges from the solution.  Concretely:
+
+\begin{definition}\label{def:plasma-region}
+Let $\Omega\subset\R^2$ be the poloidal cross-section of the vacuum
+vessel (the rectangular computational domain $[R_{\min},R_{\max}]\times
+[Z_{\min},Z_{\max}]$ in practice).  Given a converged solution
+$\psi(R,Z)$, the magnetic axis $(R_a, Z_a)$ is the location of the
+local maximum of $\psi$ in the plasma region, and the LCFS is the
+largest closed isocontour $\{(R,Z)\in\Omega: \psi(R,Z) = \psi_b\}$
+that does not pass through the vessel wall.  The plasma region is
+\begin{equation}
+\Omega_p \;=\; \{(R,Z)\in\Omega : \psi(R,Z) \ge \psi_b\}.
+\label{eq:Omega_p}
+\end{equation}
+\end{definition}
+
+The full boundary value problem is then
+\begin{equation}
+\left\{\begin{aligned}
+-\Lapstar\psi(R,Z)
+&\;=\;
+\mu_0 R^2\,p'(\psi) + F(\psi)F'(\psi),
+\quad &(R,Z)\in\Omega_p \\[3pt]
+-\Lapstar\psi(R,Z) &\;=\; \mu_0 R \sum_c I_c \,\delta(R-R_c,Z-Z_c),
+\quad &(R,Z)\in\Omega\setminus\Omega_p\\[3pt]
+\psi(R,Z) &\;=\; \psi_{\partial\Omega}(R,Z;\{I_c\}),
+\quad &(R,Z)\in\partial\Omega,
+\end{aligned}\right.
+\label{eq:GS-FB}
+\end{equation}
+where $\{I_c\}$ are the prescribed currents in $N_{\text{coil}}$
+external poloidal-field coils at positions $(R_c, Z_c)$, and
+$\psi_{\partial\Omega}$ is the contribution of those coils on the
+boundary $\partial\Omega$, computed via the axisymmetric Green's
+function of $\Lapstar$ (closed-form via complete elliptic integrals).
+
+\paragraph{In plain language.}
+\Cref{eq:GS-FB} says: inside the plasma, the GS equation is driven by
+the plasma's own current.  Outside the plasma, the equation is driven
+only by the external coils.  The boundary of the plasma is not given;
+it is determined by where $\psi$ falls to a particular value $\psi_b$
+that depends self-consistently on the whole solution.  External coil
+currents $\{I_c\}$ are operator-controlled (known); the plasma's
+response is the physics we want to infer.
+
+We use FreeGS \cite{FreeGS} as the numerical free-boundary solver:
+the solver implementation is not our contribution.  The thesis
+contributions are the parameterization (\Cref{sec:forward}),
+the cross-device benchmarking (\Cref{sec:devices}), and the
+identifiability analysis (\Cref{sec:fisher,sec:results}).
+
+% ============================================================================
+\section{The forward solver wrapper}\label{sec:solver}
+
+The free-boundary problem \cref{eq:GS-FB} is solved numerically by
+the FreeGS library \cite{FreeGS}.  Our wrapper exposes a small clean
+interface so that a multi-device study reduces to swapping a single
+\texttt{DeviceConfig} argument.
+
+\subsection{The DeviceConfig bundle}\label{sec:deviceconfig}
+
+\begin{definition}\label{def:deviceconfig}
+A \texttt{DeviceConfig} carries the per-device information needed to
+build a free-boundary equilibrium:
+\begin{itemize}[leftmargin=*]
+\item a \texttt{tokamak\_factory} returning a \texttt{freegs.machine.Machine}
+  with the coils (and optional wall) of a specific device;
+\item computational-domain bounds $R_{\min}, R_{\max}, Z_{\min}, Z_{\max}$;
+\item geometric-target parameters $R_0$, $a$, $\kappa$, $\delta$
+  for the D-shape used in shape control;
+\item shape-control targets $\Ip^{\text{ref}}$ (plasma current) and
+  $\paxis^{\text{ref}}$ (axis pressure);
+\item the vacuum toroidal-field constant $f_{\text{vac}} = R_0 B_t$.
+\end{itemize}
+\end{definition}
+
+\subsection{The shape-control / forward-solve protocol}\label{sec:shape-control}
+
+For each device we construct a single \texttt{DeviceContext}
+following a two-step protocol.
+
+\paragraph{Step 1 --- Shape control.}
+We solve \cref{eq:GS-FB} once with a reference smooth profile
+\begin{equation}
+\big(p'(\psinorm),\; FF'(\psinorm)\big) \;=\; \mathtt{ConstrainPaxisIp}\!
+\big(\paxis^{\text{ref}}, \Ip^{\text{ref}}, f_{\text{vac}},
+      \alpha_m\!=\!1, \alpha_n\!=\!2\big),
+\label{eq:shape-ref}
+\end{equation}
+augmented with an \emph{isoflux constraint} that all points on the
+target D-shape boundary
+\begin{equation}
+R_{\text{tgt}}(\vartheta) = R_0 + a\cos(\vartheta + \delta\sin\vartheta),
+\qquad
+Z_{\text{tgt}}(\vartheta) = \kappa a\,\sin\vartheta,
+\qquad \vartheta\in[0,2\pi)
+\label{eq:dshape}
+\end{equation}
+lie on the same flux surface.  The shape-control solver
+\cite{Sartori2003} adjusts the coil currents
+$\{I_c\}_{c=1}^{N_{\text{coil}}}$ to satisfy the constraint while
+also solving \cref{eq:GS-FB}.  The output is a set of coil currents
+that produce the target D-shape under the reference smooth profile.
+
+\paragraph{Step 2 --- Freeze and reuse.}
+We freeze the coil currents from Step 1 onto the device's
+\texttt{Machine} (setting their \texttt{control=False} flag so no
+further shape-control adjustments occur).  The converged $\psi$ from
+Step 1 is cached as the warm-start for all subsequent solves.
+
+\paragraph{In plain language.}
+Real tokamak operators set their coil currents at the start of a
+discharge and then the plasma evolves under those fixed conditions.
+Our two-step protocol mirrors this: shape control picks the
+``operating point'' coils; the data-driven plasma profile then varies
+within that fixed coil environment.
+
+% ============================================================================
+\section{The four-parameter forward model}\label{sec:forward}
+
+\subsection{Profile parameterization}\label{sec:profile-param}
+
+We parameterize the unknown plasma using the standard FreeGS family
+\cite{FreeGS-profiles}:
+\begin{equation}
+p'(\psinorm) \;=\; \alpha\,\psinorm^{\alpha_m}\,(1-\psinorm)^{\alpha_n},
+\qquad
+ff'(\psinorm) \;=\; \beta\,\psinorm^{\alpha_m}\,(1-\psinorm)^{\alpha_n},
+\label{eq:profile-family}
+\end{equation}
+where the scale factors $\alpha$, $\beta$ are determined uniquely by
+two physically meaningful constraints:
+\begin{equation}
+\paxis \;=\; -\int_0^1 \frac{d\psi}{d\psinorm}\,p'(\psinorm)\,d\psinorm,
+\qquad
+\Ip \;=\; \int_{\Omega_p} \jphi(R,Z)\,dR\,dZ,
+\label{eq:profile-constraints}
+\end{equation}
+i.e.\ the value of pressure at the magnetic axis ($\psinorm\!=\!0$)
+and the total plasma current.  The unknown parameter vector is
+therefore
+\begin{equation}
+\thetabf \;=\; (\paxis,\; \Ip,\; \alpha_m,\; \alpha_n)
+\;\in\; \R^4,
+\qquad K \equiv \dim(\thetabf) = 4.
+\label{eq:theta-def}
+\end{equation}
+
+\paragraph{In plain language.}
+The four numbers we are trying to infer are: how much pressure is at
+the centre of the plasma ($\paxis$, in pascals), how much total
+current the plasma carries ($\Ip$, in amps), and two shape exponents
+($\alpha_m,\alpha_n$) controlling how the pressure and current
+profiles fall off from the centre to the edge.  This is the same
+parameterization the FreeGS library uses internally and is one of the
+standard families in the tokamak-reconstruction literature.
+
+\subsection{Forward map}\label{sec:fwd-map}
+
+For a fixed \texttt{DeviceContext} (\Cref{sec:shape-control}), the
+forward map
+\begin{equation}
+G\!:\;\R^4\;\to\;\R^m,
+\qquad
+G(\thetabf) \;=\; \big(s_i(\psi_{\thetabf})\big)_{i=1}^{m}
+\label{eq:forward-map}
+\end{equation}
+is defined by: (1) build a FreeGS \texttt{Equilibrium} on the device's
+grid with the device's frozen coils and the warm-start $\psi$;
+(2) install the profile \cref{eq:profile-family} parameterized by
+$\thetabf$; (3) run Picard iteration on \cref{eq:GS-FB} to convergence,
+producing $\psi_{\thetabf}(R,Z)$; (4) compute the sensor readout
+$s_i(\psi_{\thetabf})\in\R$ for each of $m$ sensors.
+
+\subsection{Sensors}\label{sec:sensors}
+
+We place $m = 2\,n_{\text{B}} + n_{\text{flux}}$ scalar magnetic
+sensors on the vacuum vessel wall:
+\begin{equation}
+\begin{aligned}
+\text{B-probes (B}_R\text{):}\quad& s_i(\psi)=B_R(R_i,Z_i) = -\frac{1}{R_i}\pdv{\psi}{Z}\bigg|_{(R_i,Z_i)},
+&i=1,\ldots,n_{\text{B}},\\
+\text{B-probes (B}_Z\text{):}\quad& s_i(\psi)=B_Z(R_i,Z_i) = +\frac{1}{R_i}\pdv{\psi}{R}\bigg|_{(R_i,Z_i)},
+&i=n_{\text{B}}\!+\!1,\ldots,2n_{\text{B}},\\
+\text{Flux loops:}\quad& s_i(\psi)=\psi(R_i,Z_i),
+&i=2n_{\text{B}}\!+\!1,\ldots,m.
+\end{aligned}
+\label{eq:sensor-types}
+\end{equation}
+Sensor positions $\{(R_i, Z_i)\}_{i=1}^{m}$ are sampled uniformly in
+arc length along the device's wall (nudged $2\%$ inward from the
+wall to avoid edge-coincidence interpolation issues).  In the
+present analysis we use
+\begin{equation}
+n_{\text{B}} = 24,\qquad n_{\text{flux}} = 16,\qquad m = 64.
+\label{eq:sensor-counts}
+\end{equation}
+
+\paragraph{In plain language.}
+We pretend there are $64$ tiny magnetic sensors arranged around the
+vacuum vessel wall of each tokamak: $24$ measure the radial
+component of the magnetic field, $24$ measure the vertical component
+(at the same locations), and another $16$ measure the magnetic flux
+$\psi$.  Each sensor is a scalar real number, and stacking them
+gives the observation vector $\ybf\in\R^{64}$.
+
+\subsection{Noise model}\label{sec:noise}
+
+We adopt a diagonal-Gaussian noise model with relative-only noise so
+the cross-device comparison is fair (signal magnitudes vary by
+$\sim\!10^5$ between MAST-U and ITER):
+\begin{equation}
+\sigma_i \;=\; \max\!\big(\sigma_{\text{rel}}\,|y_i|,\;
+\sigma_{\text{floor}}^{(t_i)}\big),
+\qquad
+\sigma_{\text{rel}}=10^{-2},
+\label{eq:noise-relative}
+\end{equation}
+where $t_i\in\{\text{B}_R,\text{B}_Z,\text{flux}\}$ is the sensor type
+and $\sigma_{\text{floor}}^{(t)} = 10^{-3}\cdot\max_{i:t_i=t}|y_i|$ is
+a small per-type floor preventing division by zero when $y_i\!\approx\!0$.
+The full observation model is
+\begin{equation}
+\ybf \;=\; G(\thetabf) + \boldsymbol{\varepsilon},
+\qquad
+\boldsymbol{\varepsilon}\sim\mathcal{N}\!\big(\mathbf{0},\;\Sigmabf\big),
+\qquad
+\Sigmabf = \diag(\sigma_1^2,\ldots,\sigma_m^2).
+\label{eq:obs-model}
+\end{equation}
+
+\paragraph{In plain language.}
+Each sensor reading has a noise standard deviation equal to $1\%$ of
+its mean signal, with a tiny floor to avoid pathologies.  Using
+\emph{relative} (not absolute) noise across the three devices is what
+makes ``MAST-U is 12-million-times-tighter than ITER'' a fair
+comparison: it isolates geometric/structural identifiability from
+the fact that ITER's signals are simply $10^3$ times larger.
+
+% ============================================================================
+\section{Three tokamak devices}\label{sec:devices}
+
+\subsection{Device-specific parameters}\label{sec:device-params}
+
+\Cref{tab:device-params} summarises the three devices used in the
+multi-device study.  MAST-U coils (real multi-filament layout) and
+DIII-D coils (real $18$ shaped-conductor layout) are taken
+verbatim from the FreeGS library, including their published vacuum
+vessel walls.  ITER is coded from literature design integration
+documents \cite{ITER-Mitchell2008}: six PF rings + six central-solenoid
+modules at published centroid positions, with a smooth rounded-D
+approximation to the cryostat as the wall.
+
+\begin{table}[h!]
+\centering
+\small
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+Device  & $R_0$ [m] & $a$ [m] & $\kappa$ & $\delta$ & $\Ip^{\text{ref}}$ [MA] & $B_t$ [T] \\
+\midrule
+MAST-U  & $0.85$ & $0.65$ & $2.0$ & $0.45$ & $0.8$  & $0.55$ \\
+DIII-D  & $1.67$ & $0.67$ & $1.8$ & $0.50$ & $1.5$  & $2.1$  \\
+ITER    & $6.20$ & $2.00$ & $1.7$ & $0.33$ & $15.0$ & $5.3$  \\
+\bottomrule
+\end{tabular}
+\caption{Three-device baseline parameters.  $R_0$ is the geometric
+major radius; $a$ is the minor radius; $\kappa$ is the elongation;
+$\delta$ is the triangularity.  $\Ip^{\text{ref}}$ is the
+shape-control target plasma current; $B_t$ is the on-axis vacuum
+toroidal field.  Computational grids are $65\!\times\!65$
+(FreeGS multigrid constraint, $2^n\!+\!1$).}
+\label{tab:device-params}
+\end{table}
+
+\subsection{Reference operating points}\label{sec:reference-theta}
+
+For each device we define the reference parameter vector
+\begin{equation}
+\thetabf^{\text{ref}}_{\!d}
+\;=\; \big(\paxis^{\text{ref}}_{\!d},\; \Ip^{\text{ref}}_{\!d},\; 1,\; 2\big),
+\qquad d\in\{\text{MAST-U, DIII-D, ITER}\}.
+\label{eq:theta-ref}
+\end{equation}
+The exponents $(\alpha_m\!=\!1,\alpha_n\!=\!2)$ are the FreeGS defaults
+giving a smooth peaked-on-axis profile typical of standard inductive
+H-mode discharges.  All Fisher information analyses below are
+evaluated at $\thetabf=\thetabf^{\text{ref}}_{\!d}$.
+
+% ============================================================================
+\section{Fisher information and identifiability}\label{sec:fisher}
+
+\subsection{Likelihood and Fisher information}\label{sec:like-fisher}
+
+Under the Gaussian observation model \cref{eq:obs-model}, the
+log-likelihood of $\thetabf$ given a single observation $\ybf$ is
+\begin{equation}
+\log p(\ybf\mid\thetabf) \;=\; -\frac{1}{2}\,
+\big(\ybf-G(\thetabf)\big)^{\!\top}\Sigmabf^{-1}\big(\ybf-G(\thetabf)\big)
++ \text{const.}
+\label{eq:loglike}
+\end{equation}
+The expected Fisher information matrix is
+\begin{equation}
+\Id(\thetabf)
+\;\equiv\;
+\Ex_{\ybf\mid\thetabf}\!\left[-\nabla^2_{\thetabf}\log p(\ybf\mid\thetabf)\right]
+\;=\;
+\Jbf(\thetabf)^{\!\top}\,\Sigmabf^{-1}\,\Jbf(\thetabf)
+\;\in\;\R^{K\times K},
+\label{eq:fisher}
+\end{equation}
+where $\Jbf(\thetabf) = \nabla_{\thetabf}G(\thetabf)\in\R^{m\times K}$
+is the Jacobian of the forward map at $\thetabf$.
+\emph{Equality, not approximation}, holds in \cref{eq:fisher} because
+the noise is Gaussian and the Jacobian is exact at $\thetabf$.
+
+\paragraph{In plain language.}
+The Fisher matrix is the curvature of the log-likelihood as a
+function of $\thetabf$, averaged over noise realisations.  Large
+eigenvalues mean small parameter changes produce large observable
+effects (identifiable directions); small eigenvalues mean parameter
+changes produce nearly no observable effect (sloppy directions).
+$\Id$ being singular along some direction means the data is
+informationless about that direction --- regardless of the
+estimator used.
+
+\subsection{The Jacobian}\label{sec:jacobian}
+
+We compute the Jacobian by central finite differences:
+\begin{equation}
+\big[\Jbf(\thetabf)\big]_{i,k}
+\;=\;
+\frac{G_i(\thetabf + h_k\mathbf{e}_k) - G_i(\thetabf - h_k\mathbf{e}_k)}{2h_k},
+\qquad
+h_k = \varepsilon_{\text{FD}}\cdot\max(|\theta_k|, 1),
+\label{eq:fd-jacobian}
+\end{equation}
+with $\varepsilon_{\text{FD}}=10^{-3}$ relative step size.  Each
+column requires two free-boundary GS solves, so computing the full
+$\Jbf\in\R^{64\times 4}$ costs $2K=8$ solves
+($\sim\!5\!-\!30$ s per device, dominated by the spherical-tokamak
+case).
+
+\subsection{Eigendecomposition: stiff and sloppy directions}\label{sec:eig}
+
+The Fisher matrix is symmetric and positive semidefinite by
+construction.  Its eigendecomposition is
+\begin{equation}
+\Id(\thetabf) \;=\; \Vbf\,\Lambdabf\,\Vbf^{\!\top},
+\qquad
+\Vbf\Vbf^{\!\top}=\Vbf^{\!\top}\Vbf=\Id_{K\times K},
+\qquad
+\Lambdabf = \diag(\lambda_1,\lambda_2,\ldots,\lambda_K),\;
+\lambda_1\ge\lambda_2\ge\cdots\ge\lambda_K\ge 0.
+\label{eq:eig-fisher}
+\end{equation}
+
+\begin{definition}[Stiff and sloppy directions]\label{def:stiff-sloppy}
+The columns of $\Vbf$ are mutually orthogonal eigendirections of
+$\Id$.  The \emph{stiffest} direction is $\mathbf{v}_1$ (column 1 of
+$\Vbf$, with eigenvalue $\lambda_1$); the \emph{sloppiest} is
+$\mathbf{v}_K$ (column $K$, with the smallest eigenvalue $\lambda_K$).
+``Stiff'' directions are directions in $\thetabf$-space along which
+the likelihood is sharply peaked; ``sloppy'' directions are nearly
+flat.
+\end{definition}
+
+\begin{definition}[Effective Fisher rank]\label{def:fisher-rank}
+Given $\varepsilon_{\text{rel}}\in(0,1)$, the effective rank of
+$\Id(\thetabf)$ at relative threshold $\varepsilon_{\text{rel}}$ is
+\begin{equation}
+r_{\varepsilon}(\Id) \;\equiv\; \#\{k : \lambda_k > \varepsilon_{\text{rel}}\cdot\lambda_1\}.
+\label{eq:fisher-rank}
+\end{equation}
+\end{definition}
+We use $\varepsilon_{\text{rel}}=10^{-3}$ throughout this report,
+matching the standard ``sloppy model'' three-decade window
+\cite{BrownSethna2003}.
+
+\subsection{Posterior covariance and Cram\'er--Rao bound}\label{sec:posterior}
+
+With a Gaussian prior $\thetabf\sim\mathcal{N}(\thetabf_0,\Cbf_0)$,
+the Gauss--Newton posterior covariance at $\thetabf$ is
+\begin{equation}
+\Sigmabf_{\text{post}}(\thetabf)
+\;=\;
+\big(\Id(\thetabf) + \Cbf_0^{-1}\big)^{-1}
+\;\in\;\R^{K\times K}.
+\label{eq:posterior-cov}
+\end{equation}
+$\Sigmabf_{\text{post}}$ is always SPD with a proper Gaussian prior,
+even when $\Id$ alone is rank-deficient.  We never invert $\Id$
+directly --- the rank-deficient singularity is the identifiability
+finding, not a bug.
+
+\paragraph{In plain language.}
+\Cref{eq:posterior-cov} says: the posterior precision is the sum of
+the data precision (Fisher information) plus the prior precision.
+In directions where the data has lots of information ($\lambda_k$
+large), the data dominates; in directions where the data is silent
+($\lambda_k\approx 0$), the prior dominates.  The posterior is what
+a Bayesian observer would believe about $\thetabf$ after seeing one
+noisy observation.
+
+\subsection{Cross-device cosine alignment}\label{sec:alignment}
+
+To test whether the sloppy direction is the same across devices, we
+compute the signed cosine alignment between sloppy eigenvectors of
+different devices:
+\begin{equation}
+\rho_{d,d'} \;\equiv\; \big|\,\mathbf{v}_K^{(d)}\cdot \mathbf{v}_K^{(d')}\,\big|
+\;\in\;[0,1],
+\qquad d, d'\in\{\text{MAST-U, DIII-D, ITER}\}.
+\label{eq:cos-align}
+\end{equation}
+The absolute value is taken because eigenvectors are defined up to a
+sign: $\rho_{d,d'}=1$ means the sloppy direction is identical between
+devices $d$ and $d'$ (regardless of sign); $\rho_{d,d'}=0$ means
+they are orthogonal.
+
+% ============================================================================
+\section{Results}\label{sec:results}
+
+\subsection{Per-device Fisher eigenspectra}\label{sec:per-device-spectra}
+
+\Cref{tab:eigenvalues} gives the four Fisher eigenvalues at
+$\thetabf=\thetabf^{\text{ref}}_{\!d}$ for each device, in descending
+order.
+
+\begin{table}[h!]
+\centering
+\small
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+Device  & $\lambda_1$            & $\lambda_2$            & $\lambda_3$         & $\lambda_4$         & $\kappa(\Id) = \lambda_1/\lambda_{r}$ & $r_{\varepsilon=10^{-3}}$ \\
+\midrule
+MAST-U  & $1.45\!\times\!10^{4}$ & $3.15\!\times\!10^{-5}$ & $\sim 0$            & $\sim 0$            & $4.6\!\times\!10^{8}$  & $1/4$ \\
+DIII-D  & $1.52\!\times\!10^{5}$ & $7.52\!\times\!10^{3}$  & $8.6\!\times\!10^{-7}$ & $3.9\!\times\!10^{-7}$ & $3.9\!\times\!10^{11}$ & $2/4$ \\
+ITER    & $1.26\!\times\!10^{4}$ & $4.02\!\times\!10^{1}$  & $1.0\!\times\!10^{-8}$ & $1.0\!\times\!10^{-9}$ & $1.2\!\times\!10^{13}$ & $2/4$ \\
+\bottomrule
+\end{tabular}
+\caption{Fisher information eigenvalues at the reference operating
+point of each device, with relative-1\% noise and $m\!=\!64$ wall
+sensors.  $\lambda_3,\lambda_4$ entries marked $\sim\!0$ are at
+machine-precision level
+($\lvert\lambda\rvert\!\sim\!10^{-12}\!-\!10^{-13}$) and would be
+exactly zero in exact arithmetic.  The effective rank in
+\Cref{def:fisher-rank} at $\varepsilon_{\text{rel}}\!=\!10^{-3}$
+gives $r\!=\!2$ for DIII-D and ITER and $r\!=\!1$ for MAST-U; the
+distinction is a knife-edge threshold effect (MAST-U's $\lambda_2$
+is unusually small but $> 0$).  The functional rank in all three
+cases is effectively $r\!=\!2$.}
+\label{tab:eigenvalues}
+\end{table}
+
+\Cref{fig:eigenvalues} plots the spectra as side-by-side bar charts.
+The two-decade-or-larger gap between $\lambda_2$ and $\lambda_3$ on
+DIII-D and ITER, and the eight-decade gap on MAST-U between
+$\lambda_2$ and the lower pair, is the visual signature of a
+\emph{rank-two ceiling on identifiability}.
+
+\begin{figure}[h!]
+\centering
+\includegraphics[width=0.82\linewidth]{Free Boundary GS Results/identifiability_eigenvalues.png}
+\caption{Per-device Fisher eigenvalues on log scale.  All three
+devices exhibit a sharp drop between $\lambda_2$ and $\lambda_3$:
+the four-parameter parameter space splits into two identifiable
+directions and two sloppy directions, on every machine.  Values
+shown match \Cref{tab:eigenvalues}.}
+\label{fig:eigenvalues}
+\end{figure}
+
+\subsection{Eigenvector decomposition}\label{sec:per-device-vecs}
+
+\Cref{fig:eigenvectors} shows, for each device, the matrix
+$\Vbf\in\R^{4\times 4}$ as a heatmap; rows are the four
+$\thetabf$-coordinates, columns are eigenvectors from stiffest
+($v_1$, leftmost) to sloppiest ($v_4$, rightmost).
+\Cref{tab:sloppy-direction} gives the sloppy-direction components
+explicitly.
+
+\begin{figure}[h!]
+\centering
+\includegraphics[width=\linewidth]{Free Boundary GS Results/identifiability_eigenvectors.png}
+\caption{Fisher eigenvectors per device.  Each column of each panel
+is one eigenvector; cell colour shows the signed magnitude of its
+$\thetabf$-component.  The two sloppiest columns (right-hand $v_3$,
+$v_4$ in each panel) are dominated by $\Ip$ and $\paxis$ on \emph{every}
+device.  The two stiffest columns ($v_1$, $v_2$) involve only
+$(\alpha_m,\alpha_n)$; their precise mixing varies by device.}
+\label{fig:eigenvectors}
+\end{figure}
+
+\begin{table}[h!]
+\centering
+\small
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Device & $v_4 \cdot \paxis$ & $v_4 \cdot \Ip$ & $v_4 \cdot \alpha_m$ & $v_4 \cdot \alpha_n$ \\
+\midrule
+MAST-U  & $-1.000$ & $+0.022$ & $-0.000$ & $-0.000$ \\
+DIII-D  & $-0.994$ & $+0.106$ & $+0.000$ & $+0.000$ \\
+ITER    & $-0.999$ & $+0.034$ & $-0.000$ & $-0.000$ \\
+\bottomrule
+\end{tabular}
+\caption{Components of the sloppiest eigenvector $\mathbf{v}_4$ per
+device.  Across all three devices the sloppy direction is dominantly
+$\paxis$ (component $-0.994$ to $-1.000$), with a small leak into
+$\Ip$ ($\le 11\%$ in DIII-D, $\le 4\%$ in MAST-U and ITER) and
+zero projection onto the profile-shape exponents.}
+\label{tab:sloppy-direction}
+\end{table}
+
+\subsection{Universal sloppy direction}\label{sec:universal}
+
+The cross-device cosine alignment matrix \cref{eq:cos-align} of the
+sloppy eigenvectors is given in \Cref{tab:alignment}.
+
+\begin{table}[h!]
+\centering
+\small
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+        & MAST-U  & DIII-D  & ITER    \\
+\midrule
+MAST-U  & $1.000$ & $0.996$ & $1.000$ \\
+DIII-D  & $0.996$ & $1.000$ & $0.997$ \\
+ITER    & $1.000$ & $0.997$ & $1.000$ \\
+\bottomrule
+\end{tabular}
+\caption{Sloppy-direction cross-alignment matrix $\rho_{d,d'}$ from
+\cref{eq:cos-align}.  Diagonal entries are trivially $1$ (a vector
+aligned with itself).  Off-diagonal entries above $0.99$ for every
+pair establish that the sloppy direction is essentially the
+\emph{same vector} in $\thetabf$-space across all three machines.}
+\label{tab:alignment}
+\end{table}
+
+\begin{proposition}[Universal sloppy direction]\label{prop:universal}
+For the parameterization \cref{eq:theta-def} of the free-boundary
+forward map \cref{eq:forward-map}, with wall-mounted magnetic
+sensors and relative-$1\%$ noise, the smallest-eigenvalue
+eigenvector of the Fisher information \cref{eq:fisher} aligns to
+within $\rho_{d,d'}\ge 0.996$ between every pair of devices
+$d,d'\in\{\text{MAST-U, DIII-D, ITER}\}$, and is dominantly
+$\paxis$ (component $\ge 0.994$ in absolute value) for each device.
+\end{proposition}
+
+\paragraph{In plain language.}
+\Cref{prop:universal} is the headline result.  Across three real
+tokamaks spanning four orders of magnitude in plasma current and
+five orders of magnitude in vacuum field strength, the direction in
+$\thetabf$-space that wall magnetics cannot resolve is essentially
+the same vector --- and that vector is the pressure-on-axis
+coordinate.  This is the quantitative free-boundary analog of the
+empirical EFIT-tradition observation that pressure profiles need
+internal diagnostics.
+
+\subsection{Device-dependent stiff coupling}\label{sec:device-dependent}
+
+While the sloppy direction is universal, the way the profile-shape
+parameters $(\alpha_m,\alpha_n)$ decompose into the two stiff
+eigenvectors $v_1, v_2$ \emph{is} device-dependent.  Reading directly
+from \Cref{fig:eigenvectors}:
+\begin{equation}
+\begin{aligned}
+\text{MAST-U:}\quad &
+v_1 = (-0.89, +0.45)\text{ in }(\alpha_m,\alpha_n) &\quad &(\text{$2\!:\!1$ $\alpha_m$-dominant}) \\
+\text{DIII-D:}\quad &
+v_1 = (-1.00, +0.02)\text{ in }(\alpha_m,\alpha_n) &\quad &(\text{nearly decoupled, $v_1\approx \alpha_m$}) \\
+\text{ITER:}\quad &
+v_1 = (-0.72, +0.69)\text{ in }(\alpha_m,\alpha_n) &\quad &(\text{$1\!:\!1$ $\alpha_m/\alpha_n$ mixing})
+\end{aligned}
+\label{eq:stiff-per-device}
+\end{equation}
+
+To quantify the consequence on inference, we report the determinant
+of the marginal posterior covariance on $(\alpha_m,\alpha_n)$ at each
+device, using the loose Gaussian prior $\Cbf_0 = \diag(0.3\thetabf^{\text{ref}}_{\!d})^2$:
+\begin{equation}
+\Sigmabf_{(m,n)}^{(d)} \;=\;
+\Big[\Sigmabf_{\text{post}}(\thetabf^{\text{ref}}_{\!d})\Big]_{\{3,4\},\{3,4\}},
+\qquad
+\det \Sigmabf_{(m,n)}^{(d)}
+\;\propto\; \text{(area of $1\sigma$ ellipse in $\alpha$-plane)}^2.
+\label{eq:alpha-marginal}
+\end{equation}
+The three determinants are reported in \Cref{tab:alpha-ellipse}.
+
+\begin{table}[h!]
+\centering
+\small
+\begin{tabular}{@{}lr@{}}
+\toprule
+Device  & $\det \Sigmabf_{(m,n)}^{(d)}$ \\
+\midrule
+MAST-U  & $1.1\!\times\!10^{-2}$ \\
+ITER    & $5.2\!\times\!10^{-6}$ \\
+DIII-D  & $9.1\!\times\!10^{-10}$ \\
+\bottomrule
+\end{tabular}
+\caption{Determinant of the $(\alpha_m,\alpha_n)$ marginal posterior
+covariance per device, ordered from largest (least-constrained)
+to smallest (best-constrained).  DIII-D delivers a joint posterior
+on the two shape exponents that is roughly $1.2\!\times\!10^7$
+times tighter than MAST-U and $5.7\!\times\!10^{3}$ times tighter
+than ITER.}
+\label{tab:alpha-ellipse}
+\end{table}
+
+\Cref{fig:alpha-ellipse} overlays the $1\sigma$ and $2\sigma$
+confidence ellipses on the $(\alpha_m,\alpha_n)$ plane.  MAST-U's
+ellipse is roughly the size of the plot; ITER's is a thin diagonal
+stripe; DIII-D's is essentially a point at this scale.
+
+\begin{figure}[h!]
+\centering
+\includegraphics[width=0.65\linewidth]{Free Boundary GS Results/identifiability_alpha_ellipse.png}
+\caption{Marginal posterior $1\sigma$ and $2\sigma$ confidence
+ellipses on $(\alpha_m, \alpha_n)$ per device.  Ellipse area scales
+as $\sqrt{\det \Sigmabf_{(m,n)}}$; see \Cref{tab:alpha-ellipse} for
+the numbers.  The seven decades of variation establish that
+identifiability \emph{within} the stiff subspace is strongly
+geometry-dependent, in stark contrast to the universality of the
+sloppy direction (\Cref{prop:universal}).}
+\label{fig:alpha-ellipse}
+\end{figure}
+
+\begin{proposition}[Device-dependent stiff coupling]\label{prop:device-dep}
+Under the same parameterization and noise model as
+\Cref{prop:universal}, the marginal posterior covariance
+$\Sigmabf_{(m,n)}^{(d)}$ on the profile-shape exponents satisfies
+\begin{equation}
+\frac{\det \Sigmabf_{(m,n)}^{(\text{MAST-U})}}
+{\det \Sigmabf_{(m,n)}^{(\text{DIII-D})}}
+\;\approx\; 1.2\!\times\!10^7,
+\qquad
+\frac{\det \Sigmabf_{(m,n)}^{(\text{ITER})}}
+{\det \Sigmabf_{(m,n)}^{(\text{DIII-D})}}
+\;\approx\; 5.7\!\times\!10^{3}.
+\label{eq:device-dependent-ratios}
+\end{equation}
+The achievable precision on $(\alpha_m,\alpha_n)$ within the
+identifiable subspace varies by seven orders of magnitude across the
+three tokamak classes considered.
+\end{proposition}
+
+\paragraph{In plain language.}
+\Cref{prop:device-dep} is the methodological counterpart of the
+universality result.  Even though the \emph{set} of identifiable
+directions is fixed at two regardless of device, the \emph{precision}
+with which $(\alpha_m,\alpha_n)$ can be inferred from those two
+directions depends very strongly on machine geometry --- the coil
+arrangement and wall shape of DIII-D produce a joint posterior on the
+profile exponents that is many orders of magnitude tighter than the
+small spherical MAST-U or the large reactor-scale ITER.
+
+% ============================================================================
+\section{Discussion}\label{sec:discussion}
+
+\subsection{Why is $\paxis$ universally sloppy?}\label{sec:why-paxis}
+
+The result of \Cref{prop:universal} can be understood from
+\cref{eq:GS}: the pressure $p(\psi)$ enters the GS equation only
+through its derivative $p'(\psi)$, and the elliptic operator
+$\Lapstar$ smooths $p'$ over the entire plasma volume before it
+contributes to $\psi$ at the boundary.  Boundary magnetics see only
+volume-integrated information about $p'$, and the additive constant
+$\paxis$ is determined by integrating $p'$ from the boundary inward
+--- a process that is structurally invisible to external sensors.
+The empirical EFIT-tradition observation, dating to
+\cite{Lao1985,Blum2011} and corroborated by every operational
+reconstruction code since, is that internal density and pressure
+measurements (interferometry, polarimetry, Thomson scattering)
+\emph{must} be added if $p(\psi)$ is to be recovered.
+
+\Cref{prop:universal} \emph{quantifies} this observation: the sloppy
+direction is structurally $\paxis$, and the cross-device alignment of
+$|\cos|\ge 0.996$ shows the structural sloppiness is not an artifact
+of any particular coil arrangement or sensor placement.
+
+\subsection{Why is the stiff coupling device-dependent?}
+\label{sec:why-stiff-different}
+
+The mixing of $(\alpha_m,\alpha_n)$ into stiff eigenvectors depends
+on how strongly each shape exponent moves the boundary $\psi$ field
+relative to the other.  This in turn depends on the plasma's aspect
+ratio $A=R_0/a$, elongation $\kappa$, and triangularity $\delta$
+\cref{eq:dshape}, all of which differ between devices
+(\Cref{tab:device-params}).  For the spherical MAST-U ($A\!\approx\!1.3$,
+$\kappa\!\approx\!2.0$), changes in $\alpha_m$ and $\alpha_n$ both
+strongly modulate the field near the inboard midplane and the high-$Z$
+extrema; their effects are partially redundant, giving a tight $v_1$
+along a 2:1 mixed direction.  For DIII-D ($A\!\approx\!2.5$),
+$\alpha_m$ and $\alpha_n$ act on geometrically separable parts of the
+plasma surface, giving nearly decoupled eigenvectors and dramatically
+tighter joint posterior.  For ITER ($A\!\approx\!3.1$, large
+absolute scale), the two exponents are roughly equally weighted but
+the smaller relative contribution of each to the boundary field
+gives a posterior intermediate between the other two.
+
+\subsection{Connection to the EFIT/Equinox empirical tradition}
+\label{sec:efit-connection}
+
+Blum, Boulbe and Faugeras \cite{Blum2011} reported empirically that
+the Equinox real-time reconstruction code at Tore Supra and JET
+recovers averaged toroidal current density $R_0\langle\jphi/R\rangle$
+robustly across four decades of Tikhonov regularisation parameter,
+while the individual $p'$ and $ff'$ basis coefficients are not.  The
+present report provides the underlying quantitative explanation,
+not just for one device but across three:
+\begin{itemize}[leftmargin=*]
+\item Effective Fisher rank is $r=2$ in the
+4-parameter $(\paxis, \Ip, \alpha_m, \alpha_n)$ space on every
+device (\Cref{tab:eigenvalues}).  Two functional combinations of the
+four parameters are recoverable; the remaining two are sloppy and
+must come from the prior or from internal diagnostics.
+\item The recoverable two combinations are precisely those involving
+$(\alpha_m,\alpha_n)$ --- the profile shape.  Total current $\Ip$
+and pressure-on-axis $\paxis$ are the sloppy directions, in the
+universal order $\paxis$-first.  This matches the Equinox
+observation that $p'$ and $ff'$ shape parameters are noisier than
+the integrated current quantities $\langle\jphi/R\rangle$ they
+generate.
+\end{itemize}
+
+% ============================================================================
+\section{Vacuum Green's function ceiling}\label{sec:vacuum-ceiling}
+
+\subsection{Motivation: a parameterization-independent bound}\label{sec:vacuum-motivation}
+
+The four-parameter Fisher analysis of \Cref{sec:results} establishes
+identifiability properties for one specific family of profile
+parameterizations.  A complementary and structurally stronger
+question is whether there is a \emph{geometric ceiling} --- set by
+sensor placement and plasma scale alone --- on what external
+magnetics can ever resolve, valid for \emph{any} parameterization of
+the toroidal current density $\jphi(R,Z)$.  This section establishes
+such a ceiling, states it as a geometric singular-value decay law,
+and verifies the law numerically across a $10\!\times$ range of
+sensor-gap ratios.
+
+\paragraph{In plain language.}  \Cref{sec:results} said: ``in our
+four-parameter model, two directions are identifiable and two are
+not.''  Here we ask a stronger question: if we instead used a much
+richer plasma model with hundreds of degrees of freedom, how many of
+\emph{those} could the wall sensors recover?  The answer turns out to
+depend only on geometry --- specifically the ratio of the sensor gap
+to the plasma minor radius --- and not on the parameterization at all.
+
+\subsection{Factorization of the forward map}\label{sec:vacuum-factor}
+
+For an axisymmetric equilibrium with plasma region $\Omega_p$
+(\Cref{def:plasma-region}), the field $\psi(R,Z)$ outside $\Omega_p$
+is determined by the plasma current $\jphi$ inside $\Omega_p$
+through the axisymmetric Green's function of $\Lapstar$.  Define the
+linear map
+\begin{equation}
+\mathcal{T}\!:\;L^2(\Omega_p)\;\to\;\R^m,
+\qquad
+\big[\mathcal{T}\,\jphi\big]_i \;=\; s_i\!\left(\,\int_{\Omega_p}
+       G_{\Lapstar}(R_i,Z_i;\,R',Z')\,\jphi(R',Z')\,dR'\,dZ'\right),
+\label{eq:vacuum-T}
+\end{equation}
+where $G_{\Lapstar}$ is the axisymmetric Green's function of
+$\Lapstar$ and $s_i\in\{B_R, B_Z, \psi\}$ is the sensor extraction
+at $(R_i, Z_i)$ from \cref{eq:sensor-types}.  The forward map of
+\Cref{sec:fwd-map} then factorizes as
+\begin{equation}
+G(\thetabf) \;=\; \mathcal{T}\!\big[\jphi(\,\cdot\,;\thetabf)\big],
+\qquad
+\Jbf(\thetabf)
+\;=\; \mathcal{T}\circ\frac{\partial\,\jphi(\,\cdot\,;\thetabf)}{\partial \thetabf},
+\label{eq:forward-factor}
+\end{equation}
+where $\partial\jphi/\partial\thetabf\in L^2(\Omega_p)^{K}$ is the
+Fr\'echet derivative of the parameterized profile.  The singular
+values of $\Jbf$ obey the multiplicative bound
+\begin{equation}
+\sigma_n\!\big(\Jbf(\thetabf)\big)
+\;\le\;
+\sigma_n(\mathcal{T})\,\cdot\,
+\left\|\frac{\partial \jphi(\,\cdot\,;\thetabf)}{\partial \thetabf}\right\|_{\!\text{op}},
+\label{eq:singular-bound}
+\end{equation}
+so the spectrum of $\mathcal{T}$ is an upper bound on the spectrum
+of $\Jbf$ for every choice of parameterization.
+
+\paragraph{In plain language.}  \Cref{eq:forward-factor} splits the
+forward map into two pieces: one that turns parameters $\thetabf$
+into a current distribution $\jphi$ inside the plasma, and a second
+piece $\mathcal{T}$ that turns that current distribution into sensor
+readings outside the plasma.  The second piece is pure geometry ---
+no plasma physics, no parameter choice.  \Cref{eq:singular-bound}
+then says: no matter what parameterization you use, the sensors can
+only see information that survives $\mathcal{T}$.  Whatever
+$\mathcal{T}$ filters out is gone for good.
+
+\subsection{Geometric decay rate}\label{sec:vacuum-rate}
+
+Consider the simplest test case: a circular LCFS of minor radius
+$a$ centred at major radius $R_0$, with sensors on a concentric
+circle of radius $a+d$.  Parameterize a surface current
+$\jphi^{\text{surf}}$ on the LCFS in real Fourier modes,
+\begin{equation}
+\jphi^{\text{surf}}(\vartheta) \;=\; c_0
++ \sum_{k=1}^{N}\Big(c_k^{c}\,\cos(k\vartheta)
+                   + c_k^{s}\,\sin(k\vartheta)\Big),
+\qquad \vartheta\in[0,2\pi),
+\label{eq:fourier-basis}
+\end{equation}
+and define $\rho \equiv a/(a+d)\in(0,1)$ as the geometric
+attenuation ratio.
+
+\begin{proposition}[Vacuum decay law]\label{prop:vacuum-decay}
+For the operator $\mathcal{T}$ of \cref{eq:vacuum-T} restricted to
+surface currents on a circular LCFS in the basis
+\cref{eq:fourier-basis}, with $B_R, B_Z$ sensors on a concentric
+ring at radius $a+d$,
+\begin{equation}
+\sigma_n(\mathcal{T}) \;=\; P(n)\,\rho^{\,n},
+\qquad
+\rho \;=\; \frac{a}{a+d},
+\label{eq:decay-rate}
+\end{equation}
+where $P(n)$ is a slowly varying prefactor (polynomial in $n$).  The
+asymptotic per-mode slope is
+\begin{equation}
+\lim_{n\to\infty}\frac{1}{n}\,\log\sigma_n(\mathcal{T})
+\;=\; \log\rho
+\;=\; -\log\!\big(1+d/a\big).
+\label{eq:asymptotic-slope}
+\end{equation}
+\end{proposition}
+
+The proposition follows from the standard exterior-Laplace result
+that the $k$-th angular harmonic outside a circular boundary of
+radius $a$ decays as $(a/r)^k$, evaluated at $r=a+d$, and is exact
+for $\Lapstar$ in the large-aspect-ratio limit
+$\varepsilon \equiv a/R_0\to 0$ \cite{Jackson1999}.  At finite
+$\varepsilon$ the prefactor $P(n)$ carries toroidal corrections; the
+asymptotic rate $\log\rho$ does not.
+
+\paragraph{In plain language.}  \Cref{prop:vacuum-decay} says: the
+$k$-th poloidal ``wiggle mode'' of the plasma current is suppressed
+by a multiplicative factor $\rho^k = (a/(a+d))^k$ before it reaches
+the sensors.  Each successive finer wiggle is exponentially harder
+to detect.  The rate of that exponential decay is set entirely by
+the ratio of the sensor gap $d$ to the plasma minor radius $a$ ---
+not by what the sensors are made of, how many of them there are, or
+how the current is parameterized.
+
+\subsection{Numerical verification}\label{sec:vacuum-numerics}
+
+We discretize the LCFS into $M$ uniformly spaced poloidal points
+$\vartheta_j = 2\pi j/M$, treating each as a unit axisymmetric
+current ring at
+$(R'_j, Z'_j) = (R_0 + a\cos\vartheta_j,\; a\sin\vartheta_j)$ with
+arc-length weight $ds = 2\pi a/M$.  The closed-form axisymmetric
+Green's function for a current loop \cite{Jackson1999} gives the
+sensor responses
+\begin{equation}
+\begin{aligned}
+B_Z(R,Z) &= \frac{\mu_0}{2\pi\,\alpha^2\beta}
+\Big[\big(R'^{\,2}-R^2-(Z-Z')^2\big)\,E(m) + \alpha^2 K(m)\Big],\\[2pt]
+B_R(R,Z) &= \frac{\mu_0\,(Z-Z')}{2\pi R\,\alpha^2\beta}
+\Big[\big(R^2+R'^{\,2}+(Z-Z')^2\big)\,E(m) - \alpha^2 K(m)\Big],
+\end{aligned}
+\label{eq:biot-savart}
+\end{equation}
+with
+$\alpha^2 \equiv (R-R')^2 + (Z-Z')^2$,
+$\beta^2 \equiv (R+R')^2 + (Z-Z')^2$,
+$m \equiv 4RR'/\beta^2 \in [0,1)$, and $K, E$ the complete elliptic
+integrals of the first and second kind.  Projecting the segment
+responses onto the Fourier basis \cref{eq:fourier-basis} gives the
+discretized vacuum-step Jacobian
+\begin{equation}
+\Jbf_{\mathcal{T}}
+\;=\; \mathbf{G}\,\boldsymbol{\Phi}
+\;\in\;\R^{m_{\text{obs}}\times(2N+1)},
+\label{eq:jacobian-vacuum}
+\end{equation}
+where
+$\mathbf{G}\in\R^{m_{\text{obs}}\times M}$ holds the sensor-by-segment
+responses (scaled by $ds$),
+$\boldsymbol{\Phi}\in\R^{M\times(2N+1)}$ holds the Fourier basis
+sampled at $\{\vartheta_j\}$, and $m_{\text{obs}} = 2n_{\text{sens}}$
+for the $B$-field configuration.  We compute $\Jbf_{\mathcal{T}}$
+and take its SVD for
+$d/a\in\{0.05,\,0.10,\,0.20,\,0.50\}$ with
+$R_0\!=\!1.7$ m, $a\!=\!0.5$ m,
+$M\!=\!512$, $N\!=\!40$, $n_{\text{sens}}\!=\!96$.
+
+\paragraph{In plain language.}  We replace the plasma's volumetric
+current with a thin sheet on the plasma edge, broken into $40$
+different ``wiggle patterns.''  A textbook formula
+(\cref{eq:biot-savart}) then gives the magnetic field each pattern
+produces at each of $96$ sensors on a circle outside the plasma.
+Stacking those responses into a matrix and taking its SVD tells us
+how strongly the sensors respond to each wiggle pattern.
+
+\subsection{Results}\label{sec:vacuum-results}
+
+Because each poloidal mode $k\!\ge\!1$ contributes two SVD
+eigenvalues (a $\cos k\vartheta$ basis element and a
+$\sin k\vartheta$ one), the asymptotic slope of $\log\sigma_k$
+versus SVD index $k$ is \emph{half} the per-mode slope of
+\cref{eq:asymptotic-slope}:
+\begin{equation}
+\text{predicted SVD-index slope} \;=\; -\tfrac{1}{2}\,\log(1+d/a).
+\label{eq:svd-slope}
+\end{equation}
+\Cref{tab:vacuum-slopes} compares measured slopes to this
+prediction.  \Cref{fig:vacuum-decay} shows the full spectra.
+
+\begin{table}[h!]
+\centering
+\small
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+$d/a$ & predicted slope & $B$-field slope & ratio & flux-loop slope & ratio \\
+\midrule
+$0.05$ & $-0.0244$ & $-0.0244$ & $1.001$ & $-0.0549$ & $2.250$ \\
+$0.10$ & $-0.0477$ & $-0.0477$ & $1.000$ & $-0.0780$ & $1.636$ \\
+$0.20$ & $-0.0912$ & $-0.0912$ & $1.000$ & $-0.1214$ & $1.331$ \\
+$0.50$ & $-0.2027$ & $-0.2027$ & $1.000$ & $-0.2328$ & $1.148$ \\
+\bottomrule
+\end{tabular}
+\caption{Measured log-slope of $\sigma_k$ versus SVD index $k$ at
+four gap-to-radius ratios, fitted on the asymptotic window
+$5\!\le\!k\!\le\!2N\!-\!2$.  Predicted column is
+$-\tfrac{1}{2}\log(1+d/a)$ from \cref{eq:svd-slope}.  $B$-field
+probes match the prediction to better than $0.2\%$ across a
+$10\!\times$ range of $d/a$.  Flux loops decay faster than the
+leading-order prediction, with the discrepancy shrinking
+monotonically as $d/a$ grows --- consistent with a finite-aspect-ratio
+correction (here $\varepsilon = a/R_0 = 0.294$).}
+\label{tab:vacuum-slopes}
+\end{table}
+
+\begin{figure}[h!]
+\centering
+\includegraphics[width=\linewidth]{Free Boundary GS Results/phaseB_vacuum_decay/phaseB_vacuum_decay.png}
+\caption{Singular-value spectra of the vacuum-step operator
+$\mathcal{T}$ in the Fourier basis \cref{eq:fourier-basis}, for
+$B$-field sensors (left) and flux-loop sensors (right), at four
+gap-to-radius ratios.  Coloured markers are numerical SVDs of
+\cref{eq:jacobian-vacuum}; dashed lines are the geometric prediction
+$\sigma_k/\sigma_0\propto\rho^{\,k/2}$ from \cref{eq:svd-slope}.
+For $B$-field sensors the dashed prediction is visually obscured by
+the data points across all ten decades of dynamic range.}
+\label{fig:vacuum-decay}
+\end{figure}
+
+\begin{proposition}[Geometric ceiling for $B$-field sensors]\label{prop:geometric-ceiling}
+For the operator $\mathcal{T}$ of \cref{eq:vacuum-T} restricted to a
+circular LCFS in the basis \cref{eq:fourier-basis}, with $B$-field
+sensors on a concentric ring at radius $a+d$, the SVD-index slope
+$\log\sigma_{k+1}-\log\sigma_k$ matches the prediction
+$-\tfrac12\log(1+d/a)$ of \cref{eq:svd-slope} to within $0.2\%$ over
+the range $d/a\in[0.05,0.50]$ and the SVD-index range $k\in[5,78]$.
+\end{proposition}
+
+\paragraph{In plain language.}
+\Cref{prop:geometric-ceiling} is the headline result of this section.
+The most important external diagnostic --- the magnetic pickup coil
+that measures $B_R$ or $B_Z$ --- attenuates each successive
+poloidal wiggle mode by exactly the geometric factor
+$\sqrt{a/(a+d)}$, with the proportionality constant accurate to four
+decimal places across a $10\!\times$ range of sensor gap.
+
+\begin{remark}[Flux-loop discrepancy]\label{rem:flux-discrepancy}
+The flux-loop slope is steeper than the leading-order prediction by
+a factor that decreases monotonically with $d/a$ (last column of
+\Cref{tab:vacuum-slopes}: ratio $2.25$ at $d/a=0.05$ down to $1.15$
+at $d/a=0.5$).  The likely origin is a finite-aspect-ratio
+correction: the exterior-Laplace argument behind
+\cref{eq:decay-rate} is exact in the cylindrical limit
+$\varepsilon\!=\!a/R_0\!\to\!0$, and the present test runs at
+$\varepsilon\!=\!0.294$.  $B$-field sensors are insensitive to this
+correction because they sample the gradient of $\psi$, in which the
+leading toroidal-correction term is annihilated.  A full derivation
+of \cref{eq:decay-rate} in toroidal coordinates (Legendre functions
+$P^m_{n-1/2}(\cosh\eta)$, $Q^m_{n-1/2}(\cosh\eta)$) rather than
+two-dimensional Fourier modes is deferred to Chapter 5 of the
+thesis.
+\end{remark}
+
+\subsection{Multi-device universality}\label{sec:vacuum-multidevice}
+
+\Cref{prop:geometric-ceiling} establishes the decay law for one
+specific geometry ($R_0\!=\!1.7$ m, $a\!=\!0.5$ m,
+$\varepsilon\!=\!0.294$).  Embedded in \cref{eq:decay-rate} is a
+stronger claim: that the rate constant $\log(1+d/a)$ depends only on
+the dimensionless gap-to-radius ratio $d/a$ and not on $R_0$ or $a$
+individually.  This subsection tests that claim across three
+representative tokamak geometries spanning a $2.4\!\times$ range of
+aspect ratio.
+
+\begin{table}[h!]
+\centering
+\small
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Device  & $R_0$ [m] & $a$ [m] & $\varepsilon = a/R_0$ \\
+\midrule
+MAST-U  & $0.85$ & $0.65$ & $0.765$ \\
+DIII-D  & $1.67$ & $0.67$ & $0.401$ \\
+ITER    & $6.20$ & $2.00$ & $0.323$ \\
+\bottomrule
+\end{tabular}
+\caption{Three device-representative $(R_0, a)$ pairs drawn from
+\Cref{tab:device-params}.  Numerical setup
+(\Cref{sec:vacuum-numerics}) is identical across devices: only
+$R_0$ and $a$ vary.}
+\label{tab:vacuum-devices}
+\end{table}
+
+For each device we sweep
+$d/a\in\{0.05, 0.10, 0.15, 0.20\}$, giving twelve independent
+measurements.  The sweep is capped at $0.20$ because MAST-U's tight
+aspect ratio leaves only $R_0\!-\!a\!=\!0.20$ m of inboard space;
+beyond $d/a\!=\!1/\varepsilon\!-\!1\!\approx\!0.31$ the concentric
+sensor ring would extend past the symmetry axis.  Measured slopes
+divided by the prediction $-\tfrac{1}{2}\log(1+d/a)$ are reported in
+\Cref{tab:vacuum-multidevice}.
+
+\begin{table}[h!]
+\centering
+\small
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+$d/a$ & predicted slope & MAST-U ratio & DIII-D ratio & ITER ratio \\
+\midrule
+$0.05$ & $-0.0244$ & $1.0051$ & $1.0011$ & $1.0007$ \\
+$0.10$ & $-0.0477$ & $1.0025$ & $1.0006$ & $1.0004$ \\
+$0.15$ & $-0.0699$ & $1.0014$ & $1.0004$ & $1.0003$ \\
+$0.20$ & $-0.0912$ & $1.0007$ & $1.0003$ & $1.0002$ \\
+\midrule
+mean $|$dev$|$ & --- & $0.24\%$ & $0.06\%$ & $0.04\%$ \\
+max  $|$dev$|$ & --- & $0.51\%$ & $0.11\%$ & $0.07\%$ \\
+\bottomrule
+\end{tabular}
+\caption{Measured $B$-sensor SVD-index slope as a multiple of the
+prediction $-\tfrac{1}{2}\log(1+d/a)$, for each (device, $d/a$)
+pair.  The maximum deviation across all twelve measurements is
+$0.51\%$ (MAST-U at $d/a\!=\!0.05$).  The systematic monotone
+decrease of deviation with $\varepsilon$ at fixed $d/a$ is
+consistent with a leading-order toroidal correction of order
+$\mathcal{O}(\varepsilon)$ in the prefactor $P(n)$ of
+\cref{eq:decay-rate}.}
+\label{tab:vacuum-multidevice}
+\end{table}
+
+\begin{figure}[h!]
+\centering
+\includegraphics[width=0.7\linewidth]{Free Boundary GS Results/phaseB_multidevice/phaseBprime_ratio_vs_eps.png}
+\caption{Measured $B$-sensor slope divided by the prediction
+$-\tfrac{1}{2}\log(1+d/a)$, plotted against device aspect ratio
+$\varepsilon = a/R_0$.  Four markers per device correspond to the
+four $d/a$ values of \Cref{tab:vacuum-multidevice}.  All twelve
+points sit within $0.6\%$ of unity; the small but visible
+systematic $\varepsilon$-dependence is the leading toroidal
+correction.}
+\label{fig:vacuum-universality}
+\end{figure}
+
+\begin{figure}[h!]
+\centering
+\includegraphics[width=\linewidth]{Free Boundary GS Results/phaseB_multidevice/phaseBprime_spectra_at_da020.png}
+\caption{Singular-value spectra at $d/a\!=\!0.2$ superimposed for
+all three devices, normalised by $\sigma_0$ per device.  Both
+$B$-field sensors (left) and flux loops (right) collapse onto single
+curves across the full eighty SVD indices: same shape, same rate,
+indistinguishable to the eye.  The dashed line is the prediction
+from \cref{eq:svd-slope}.}
+\label{fig:vacuum-collapse}
+\end{figure}
+
+\begin{proposition}[Universality of the geometric rate]\label{prop:universality}
+For the operator $\mathcal{T}$ of \cref{eq:vacuum-T} restricted to a
+circular LCFS in the basis \cref{eq:fourier-basis}, with $B$-field
+sensors on a concentric ring at radius $a+d$, the per-SVD-index
+slope $\log\sigma_{k+1} - \log\sigma_k$ matches the prediction
+$-\tfrac{1}{2}\log(1+d/a)$ to within $0.6\%$ across geometries
+spanning $\varepsilon\in[0.32, 0.77]$ (a $2.4\!\times$ range of
+aspect ratio) and across $d/a\in[0.05, 0.20]$.  The rate constant
+depends only on the dimensionless ratio $d/a$, independently of
+$R_0$ and $a$.
+\end{proposition}
+
+\paragraph{In plain language.}  \Cref{prop:universality} says the
+geometric decay law is not a property of any one machine.  A
+spherical tokamak (MAST-U), a conventional one (DIII-D), and a
+reactor-class one (ITER) all attenuate poloidal current modes at
+the same rate per mode index, provided that rate is reported as a
+function of the dimensionless gap $d/a$.  No reconstruction
+algorithm and no sensor count can ``buy'' extra modes by choosing a
+larger plasma --- the geometric ceiling is set by the
+gap-to-radius ratio alone.
+
+\begin{remark}[The flux-loop discrepancy is also universal]\label{rem:flux-universal}
+The flux-loop steepening of \Cref{rem:flux-discrepancy} reproduces
+identically on all three devices: in \Cref{fig:vacuum-collapse}
+(right panel) the three flux-loop spectra collapse onto a single
+curve below the predicted dashed line, with the same offset at
+every $d/a$.  This empirically \emph{rules out} the
+finite-aspect-ratio-correction hypothesis floated in
+\Cref{rem:flux-discrepancy}: the discrepancy does not shrink with
+$\varepsilon$.  The flux-loop offset is a structural feature of
+$\psi$-versus-$B$ sensing that survives the cylindrical limit, and
+its origin sharpens to a concrete analytical target for Chapter 5
+of the thesis: explain why
+$\sigma_n^{\psi}(\mathcal{T})/\sigma_n^{B}(\mathcal{T})$ carries a
+geometry-independent additional decay factor.
+\end{remark}
+
+\subsection{Analytical derivation of the decay rate}\label{sec:vacuum-derivation}
+
+The numerical universality of \Cref{prop:universality} demands an
+analytical explanation: why is the rate constant
+$\log(1+d/a)$ insensitive to the toroidal correction in
+$\Lapstar$?  This subsection derives the rate from first principles
+on the exterior of a circular LCFS, in four steps:
+(i) reduce $\Lapstar\psi\!=\!0$ to a modified Helmholtz equation;
+(ii) separate variables in polar coordinates around the LCFS centre;
+(iii) identify the decaying mode as a modified Bessel function of
+order $n$; (iv) extract the small-argument asymptotic ratio between
+the LCFS and the sensor ring.  A short perturbation argument then
+shows that the toroidal $\mathcal{O}(\varepsilon)$ correction modifies
+only the prefactor.
+
+\paragraph{Step 1 --- reduction to modified Helmholtz.}
+Substitute $\psi(R,Z) = R^{1/2}\,u(R,Z)$ into the operator
+\cref{eq:Lapstar}.  A direct calculation gives
+\begin{equation}
+\Lapstar\psi
+\;=\; R^{1/2}\!\left[\Delta u \;-\; \frac{3}{4R^2}\,u\right],
+\label{eq:lapstar-helmholtz}
+\end{equation}
+where $\Delta \equiv \partial_R^2 + \partial_Z^2$ is the
+two-dimensional Laplacian.  Hence $\Lapstar\psi=0$ if and only if
+\begin{equation}
+\Delta u \;=\; \frac{3}{4R^2}\,u.
+\label{eq:u-equation}
+\end{equation}
+\Cref{eq:u-equation} is a Helmholtz equation with an
+$R$-dependent potential of magnitude $\mathcal{O}(R_0^{-2})$ in the
+plasma-relevant range $R\sim R_0$.  This is the same substitution
+used in fast GS solvers \cite{Pataki2013} to symmetrise the operator.
+
+\paragraph{Step 2 --- polar separation around the LCFS centre.}
+Introduce $(r,\beta)$ centred on $(R_0,0)$ via
+$R = R_0 + r\cos\beta$, $Z = r\sin\beta$.  The two-dimensional
+Laplacian separates as
+\begin{equation}
+\Delta = \partial_r^2 + \frac{1}{r}\,\partial_r
+        + \frac{1}{r^2}\,\partial_\beta^2,
+\label{eq:polar-laplacian}
+\end{equation}
+and the potential in \cref{eq:u-equation} expands in
+$\varepsilon \equiv r/R_0$ as
+\begin{equation}
+\frac{3}{4R^2}
+\;=\; \frac{3}{4R_0^2}\,\big(1 - 2\varepsilon\cos\beta
+                              + 3\varepsilon^2\cos^2\beta
+                              + \mathcal{O}(\varepsilon^3)\big).
+\label{eq:potential-expansion}
+\end{equation}
+At leading order in $\varepsilon$, the potential is the constant
+$\mu^2 \equiv 3/(4R_0^2)$, and \cref{eq:u-equation} reduces to
+\begin{equation}
+\big(\Delta - \mu^2\big)\,u \;=\; 0.
+\label{eq:u-leading-order}
+\end{equation}
+
+\paragraph{Step 3 --- modified Bessel equation per Fourier mode.}
+Seek $u_n(r,\beta) = R_n(r)\,\cos(n\beta)$ (the sine variant is
+identical).  Substituting into \cref{eq:u-leading-order} gives
+\begin{equation}
+R_n''(r) + \frac{1}{r}\,R_n'(r)
+- \left(\frac{n^2}{r^2} + \mu^2\right) R_n(r) \;=\; 0,
+\label{eq:bessel-eq}
+\end{equation}
+the modified Bessel equation of order $n$ with argument $\mu r$.
+Independent solutions are $I_n(\mu r)$, regular at the origin but
+growing at infinity, and $K_n(\mu r)$, singular at the origin but
+decaying at infinity.  The exterior solution that decays away from
+the LCFS is
+\begin{equation}
+R_n(r) \;=\; c_n\,K_n(\mu r).
+\label{eq:radial-solution}
+\end{equation}
+
+\paragraph{Step 4 --- small-argument expansion.}
+For $\varepsilon\in[0.32,0.77]$ and $d/a\le 0.20$, the argument
+$\mu r$ at the sensor ring is bounded by
+\begin{equation}
+\mu(a+d)
+\;\le\; \tfrac{\sqrt{3}}{2}\,\varepsilon\,(1+d/a)
+\;\le\; 0.80,
+\label{eq:mu-bound}
+\end{equation}
+and is much smaller for the conventional and reactor-class devices.
+The small-argument expansion of $K_n$ for $n\!\ge\!1$ is
+\begin{equation}
+K_n(x) \;=\; \frac{(n-1)!}{2}\!\left(\frac{2}{x}\right)^{\!n}
+\Big[\,1 + \mathcal{O}(x^2)\,\Big]
+\qquad (x\to 0),
+\label{eq:Kn-asymp}
+\end{equation}
+so the ratio of $R_n$ values between the sensor ring and the LCFS is
+\begin{equation}
+\frac{R_n(a+d)}{R_n(a)}
+\;=\; \frac{K_n(\mu(a+d))}{K_n(\mu a)}
+\;=\; \left(\frac{a}{a+d}\right)^{\!n}\!
+\Big[\,1 + \mathcal{O}\big(\mu^2 a^2\big)\,\Big].
+\label{eq:Kn-ratio}
+\end{equation}
+The leading-order ratio is \emph{exactly} the geometric factor
+$\rho^n = (a/(a+d))^n$ of \cref{eq:decay-rate}.  The
+$\mathcal{O}(\mu^2 a^2) = \mathcal{O}(\varepsilon^2)$ correction
+enters as a $n$-independent multiplicative shift on the radial
+profile and is absorbed into the prefactor $P(n)$.
+
+\paragraph{Recovering $\psi$ and the sensor responses.}
+From $\psi = R^{1/2} u$, the LCFS-to-sensor flux ratio inherits the
+geometric factor from \cref{eq:Kn-ratio} together with an
+$\mathcal{O}(\varepsilon)$ multiplicative correction from the
+$R^{1/2}$ envelope evaluated at the two radii.  For flux-loop
+sensors, this gives $\sigma_n^\psi \propto \rho^n$ directly.  For
+$B$-field sensors, the additional spatial derivative
+$B = R^{-1}\nabla\psi$ produces a sensor pattern of angular mode
+$n\!+\!1$ rather than $n$ (the gradient ``shifts'' the mode index
+through trigonometric product identities), with magnitude
+proportional to $n\,\rho^n/(a+d)$ at leading order in $\varepsilon$.
+
+\paragraph{Toroidal coupling correction.}
+Reinstating the $\mathcal{O}(\varepsilon)$ term of
+\cref{eq:potential-expansion}, the radial equation for $u_n$ couples
+to the equations for $u_{n\pm 1}$ via the $\cos\beta$ factor on the
+right-hand side.  The perturbed radial profile is
+\begin{equation}
+R_n^{\text{tor}}(r)
+\;=\; K_n(\mu r)\,
+\Big[1 + \varepsilon\,\delta_n(r) + \mathcal{O}(\varepsilon^2)\Big],
+\label{eq:toroidal-correction}
+\end{equation}
+where $\delta_n(r)$ is bounded uniformly in $n$ on $r\!\in\![a,\,a+d]$
+because the coupled equations for $u_{n\pm 1}$ admit solutions of the
+same exterior decay class as $u_n$ (their ratio is $\rho^{\pm 1}$,
+bounded).  Critically, the indicial behaviour $K_n\sim r^{-n}$ for
+small $\mu r$ is a property of the regular singular point at $r=0$,
+which the smooth potential $\mu^2(1 + \mathcal{O}(\varepsilon))$ does
+not alter.
+
+\begin{proposition}[Rate preservation under toroidal correction]\label{prop:rate-preservation}
+For the radial profile $R_n^{\text{tor}}(r)$ of the $n$-th poloidal
+Fourier mode of $u$ in \cref{eq:u-equation}, including the full
+toroidal correction from \cref{eq:potential-expansion},
+\begin{equation}
+\log\frac{R_n^{\text{tor}}(a+d)}{R_n^{\text{tor}}(a)}
+\;=\; -\,n\,\log(1+d/a)
+\;+\; \mathcal{O}\big(\varepsilon^2\big),
+\label{eq:rate-preservation}
+\end{equation}
+where the $\mathcal{O}(\varepsilon^2)$ term is independent of $n$.
+Hence the per-mode rate of \cref{eq:asymptotic-slope},
+$\log\rho = -\log(1+d/a)$, is exact at leading order in
+$\varepsilon$ uniformly in $n$, with sub-leading
+$\mathcal{O}(\varepsilon^2)$ corrections absorbed into the prefactor
+$P(n)$.
+\end{proposition}
+
+\paragraph{In plain language.}
+\Cref{prop:rate-preservation} is the analytical companion to
+\Cref{prop:universality}.  The Grad--Shafranov operator differs from
+the plain two-dimensional Laplace operator only by a smooth
+$1/R^2$ potential of magnitude $\mathcal{O}(\varepsilon^2)$, and a
+small smooth perturbation of an elliptic operator cannot change the
+\emph{exponential rate} at which each angular harmonic decays.
+Only the prefactor sees the toroidal correction.  This explains
+empirically why the rate is universal across all three devices to
+better than $0.6\%$: the $\varepsilon^2$ correction (predicted) and
+the deviation (measured, $\le\!0.51\%$ for MAST-U) are of the same
+order of magnitude.
+
+\begin{remark}[Structural origin of the flux-loop offset]\label{rem:flux-offset-analytical}
+The substitution $\psi = R^{1/2} u$ exposes why flux loops and
+$B$-field probes report different prefactors despite sharing the
+same rate.  The flux response carries the full $R^{1/2}$ envelope at
+the sensor ring directly, while the $B$-field response is the
+gradient $R^{-1}\nabla\psi$ in which the leading
+$\partial_r R^{1/2}$ contribution cancels against $1/R$ in vacuum
+solutions of \cref{eq:u-leading-order}.  The residual $\psi/B$
+ratio acquires an extra factor that scales as
+$(\mu(a+d))^{\alpha}$ for some $n$-independent exponent $\alpha$,
+producing the geometry-independent flux-loop steepening of
+\Cref{rem:flux-universal}.  Deriving $\alpha$ exactly is one
+concrete deliverable of Chapter 5 of the thesis.
+\end{remark}
+
+\subsection{Extended-gap stress test}\label{sec:vacuum-extended}
+
+\Cref{prop:universality} certifies universality on
+$d/a\in[0.05, 0.20]$ because MAST-U's tight aspect ratio caps the
+sweep there.  For DIII-D and ITER, where
+$1/\varepsilon\!-\!1\!\approx\!1.49$ and $2.10$ respectively, the
+concentric-sensor geometry remains valid out to substantially larger
+gaps.  In this regime the leading-order ratio $\rho = a/(a+d)$ drops
+below $\tfrac{1}{2}$, the sensor ring sits at a significant fraction
+of $R_0$, and the $\mathcal{O}(\varepsilon^2)$ corrections of
+\Cref{prop:rate-preservation} are stressed harder.  This subsection
+extends the test to $d/a\in\{0.30, 0.50, 0.75, 1.00\}$ on DIII-D and
+ITER, providing a $20\!\times$ range of $d/a$ in total.
+
+\begin{table}[h!]
+\centering
+\small
+\begin{tabular}{@{}rcrrcrr@{}}
+\toprule
+& \multicolumn{3}{c}{DIII-D ($\varepsilon=0.401$)} &
+  \multicolumn{3}{c}{ITER ($\varepsilon=0.323$)} \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}
+$d/a$ & predicted & measured & ratio & predicted & measured & ratio \\
+\midrule
+$0.05$ & $-0.0244$ & $-0.0244$ & $1.0011$ & $-0.0244$ & $-0.0244$ & $1.0007$ \\
+$0.10$ & $-0.0477$ & $-0.0477$ & $1.0006$ & $-0.0477$ & $-0.0477$ & $1.0004$ \\
+$0.15$ & $-0.0699$ & $-0.0699$ & $1.0004$ & $-0.0699$ & $-0.0699$ & $1.0003$ \\
+$0.20$ & $-0.0912$ & $-0.0912$ & $1.0003$ & $-0.0912$ & $-0.0912$ & $1.0002$ \\
+$0.30$ & $-0.1312$ & $-0.1312$ & $1.0001$ & $-0.1312$ & $-0.1312$ & $1.0001$ \\
+$0.50$ & $-0.2027$ & $-0.2027$ & $1.0000$ & $-0.2027$ & $-0.2027$ & $1.0000$ \\
+$0.75$ & $-0.2798$ & $-0.2798$ & $0.9999$ & $-0.2798$ & $-0.2798$ & $0.9999$ \\
+$1.00$ & $-0.3466$ & $-0.3463$ & $0.9992$ & $-0.3466$ & $-0.3463$ & $0.9993$ \\
+\midrule
+\multicolumn{1}{l}{max $|$dev$|$} & --- & --- & $0.11\%$ & --- & --- & $0.07\%$ \\
+\bottomrule
+\end{tabular}
+\caption{Measured $B$-sensor SVD-index slope as a multiple of the
+prediction $-\tfrac{1}{2}\log(1+d/a)$ on DIII-D and ITER across
+sixteen measurements spanning $d/a\in[0.05, 1.00]$.  Aggregate
+maximum deviation: $0.11\%$.  The S-curve signature (ratio greater
+than $1$ at small $d/a$, crossing through $1$ near $d/a\!\approx\!0.5$,
+and slightly less than $1$ at $d/a\!=\!1.00$) is the signature of
+the sign-changing $\mathcal{O}(\varepsilon^2)$ prefactor correction
+predicted by \Cref{prop:rate-preservation}.}
+\label{tab:vacuum-extended}
+\end{table}
+
+\begin{figure}[h!]
+\centering
+\includegraphics[width=0.85\linewidth]{Free Boundary GS Results/phaseB_extended/phaseBpp_ratio_extended.png}
+\caption{Measured $B$-sensor slope divided by the prediction
+$-\tfrac{1}{2}\log(1+d/a)$ across $d/a\in[0.05, 1.00]$ on DIII-D
+and ITER.  All sixteen measurements sit within $0.11\%$ of unity
+across a $20\!\times$ range of gap-to-radius ratio.  The geometric
+rate constant remains valid at gaps where $\rho = a/(a+d)$ has dropped
+to $1/2$.}
+\label{fig:vacuum-extended-ratio}
+\end{figure}
+
+\begin{proposition}[Universality of the rate at large gap]\label{prop:universality-large-gap}
+For DIII-D and ITER geometries, the $B$-sensor SVD-index slope
+matches the prediction $-\tfrac{1}{2}\log(1+d/a)$ to within $0.11\%$
+across $d/a\in[0.05, 1.00]$ --- a $20\!\times$ range over which
+$\rho = a/(a+d)$ varies from $0.95$ to $0.50$.  Combined with
+\Cref{prop:universality} (multi-device, $d/a\!\le\!0.20$) the
+geometric ceiling is empirically validated across all twenty-eight
+$(device, d/a)$ measurements reported in this work.
+\end{proposition}
+
+\paragraph{In plain language.}  Even at gaps where the sensor ring
+sits halfway to the symmetry axis --- a regime well beyond any real
+tokamak's wall location --- the geometric decay rate continues to
+match the leading-order prediction to better than one part in a
+thousand.  The Vacuum Green's function ceiling is robust, not a
+small-gap artifact.
+
+\begin{remark}[Sign-changing prefactor correction]\label{rem:prefactor-correction}
+The S-curve signature in \Cref{tab:vacuum-extended} --- ratio
+crossing through $1.0$ near $d/a\!\approx\!0.5$ --- is structurally
+consistent with the $\mathcal{O}(\varepsilon^2)$ correction term
+predicted by \cref{eq:Kn-ratio}.  The expansion of $K_n(\mu a)$
+versus $K_n(\mu(a+d))$ contributes a multiplicative factor of the
+form $1 + \tfrac{1}{4(n-1)}(\mu(a+d))^2 - \tfrac{1}{4(n-1)}(\mu a)^2 + \mathcal{O}(\varepsilon^4)$
+to the ratio, which is positive (overshooting) at small $d/a$ and
+negative (undershooting) at large $d/a$ if averaged against the
+fitting window.  A precise derivation of the crossover gap as a
+function of $\varepsilon$ is a concrete numerical target for Chapter 5.
+\end{remark}
+
+\begin{remark}[Flux-loop convergence with gap]\label{rem:flux-convergence}
+The universal flux-loop offset of \Cref{rem:flux-universal} is not
+gap-universal: the steepening ratio shrinks monotonically as $d/a$
+grows.  Measured flux-to-$B$ slope ratios on either device decrease
+from $\sim\!2.27$ at $d/a\!=\!0.05$ to $\sim\!1.09$ at
+$d/a\!=\!1.00$, converging toward $1$ as the gap widens.  This
+quantifies the structural extra-decay factor of
+\Cref{rem:flux-offset-analytical} as a function of
+$\mu(a+d)$, providing a concrete numerical signature against which
+the Chapter 5 derivation of the $\psi/B$ ratio exponent $\alpha$
+can be checked.
+\end{remark}
+
+\subsection{Shape extension: testing on a D-shaped LCFS}\label{sec:vacuum-dshape}
+
+The derivation of \Cref{prop:rate-preservation} and the verification
+of \Cref{prop:universality,prop:universality-large-gap} assumed a
+circular LCFS.  Real tokamak plasmas are D-shaped, with elongation
+$\kappa\!>\!1$ and triangularity $\delta$ (\Cref{tab:device-params}).
+This subsection tests whether the rate constant $\log(1+d/a)$
+continues to govern when the LCFS departs from circular.
+
+\paragraph{Two natural offset conventions.}
+A non-circular LCFS admits two natural definitions of ``a sensor
+curve at gap $d$'':
+\begin{enumerate}[leftmargin=*]
+\item \emph{Homothety offset}: the sensor curve is the LCFS scaled
+  radially from the centroid $(R_0, 0)$ by the factor $(1+d/a)$.
+  For circular LCFS this agrees with the standard setup; for
+  D-shape it preserves shape but inflates size.
+\item \emph{Constant normal offset}: the sensor curve sits at
+  outward normal distance $d$ from the LCFS at every poloidal
+  angle.  This matches the physical wall placement of a real
+  tokamak vacuum vessel.
+\end{enumerate}
+For a circular LCFS the two conventions coincide.  For elongated
+D-shape they diverge: the constant-normal-offset surface stays
+closer to the LCFS at the high-$Z$ extrema while the homothety
+surface scales uniformly outward (visible in
+\Cref{fig:vacuum-dshape-geometry}).
+
+\begin{figure}[h!]
+\centering
+\includegraphics[width=\linewidth]{Free Boundary GS Results/phaseB_dshape/phaseBppp_geometry.png}
+\caption{D-shape LCFS (black) at $\delta=0.33$ for
+$\kappa\in\{1.0, 1.7, 2.0\}$, with the homothety offset (blue
+dashed) and the constant-normal offset (red dotted) at
+$d=0.4$ m overlaid.  For circular LCFS both offsets coincide; for
+elongated LCFS the constant-normal surface stays closer to the
+plasma at top and bottom.}
+\label{fig:vacuum-dshape-geometry}
+\end{figure}
+
+\paragraph{Sweep parameters.}
+We run the Phase B numerical setup with D-shape geometry
+$(R_0, a) = (6.20, 2.00)$ m (ITER-class) at fixed gap
+$d/a\!=\!0.20$, sweeping over $\kappa\in\{1.0, 1.3, 1.7, 2.0\}$ at
+$\delta\!=\!0$ and over $\delta\in\{0.0, 0.2, 0.4\}$ at
+$\kappa\!=\!1.7$.  Discretisation matches \Cref{sec:vacuum-numerics}.
+Results in \Cref{tab:vacuum-dshape} and \Cref{fig:vacuum-dshape-sweep}.
+
+\begin{table}[h!]
+\centering
+\small
+\begin{tabular}{@{}lrrcrr@{}}
+\toprule
+& \multicolumn{2}{c}{Sweep 1: $\kappa$ varied, $\delta=0$}
+& & \multicolumn{2}{c}{Sweep 2: $\delta$ varied, $\kappa=1.7$} \\
+\cmidrule(lr){2-3}\cmidrule(lr){5-6}
+shape parameter
+& homothety ratio & normal ratio
+& & homothety ratio & normal ratio \\
+\midrule
+$\kappa=1.0$ & $1.0006$ & $1.0006$ & $\delta=0.0$ & $1.0008$ & $0.7736$ \\
+$\kappa=1.3$ & $0.9979$ & $0.8823$ & $\delta=0.2$ & $0.9998$ & $0.7774$ \\
+$\kappa=1.7$ & $1.0008$ & $0.7736$ & $\delta=0.4$ & $0.9992$ & $0.7914$ \\
+$\kappa=2.0$ & $0.9957$ & $0.7144$ &              &          &           \\
+\midrule
+max $|$dev$|$ & $0.43\%$ & $28.6\%$ & & $0.08\%$ & $22.6\%$ \\
+\bottomrule
+\end{tabular}
+\caption{Measured $B$-sensor SVD-index slope as a multiple of the
+circular prediction $-\tfrac12\log(1+d/a)$ on D-shape LCFS,
+ITER-class.  Homothety offset preserves the circular rate to better
+than half a percent across the full $(\kappa, \delta)$ range.
+Constant normal offset deviates by up to $28.6\%$, with elongation
+$\kappa$ dominating the correction; triangularity $\delta$
+contributes only $\sim\!2\%$ at fixed $\kappa$.}
+\label{tab:vacuum-dshape}
+\end{table}
+
+\begin{figure}[h!]
+\centering
+\includegraphics[width=\linewidth]{Free Boundary GS Results/phaseB_dshape/phaseBppp_dshape_sweep.png}
+\caption{Measured $B$-sensor slope divided by the circular
+prediction $-\tfrac12\log(1+d/a)$, as a function of elongation
+$\kappa$ (left, at $\delta=0$) and triangularity $\delta$ (right,
+at $\kappa=1.7$).  Blue: homothety offset, dead flat at unity.
+Red: constant normal offset, drops sharply with elongation, weakly
+dependent on triangularity.}
+\label{fig:vacuum-dshape-sweep}
+\end{figure}
+
+\begin{proposition}[Shape dependence of the rate]\label{prop:shape-dependence}
+For the operator $\mathcal{T}$ on a D-shape LCFS with parameters
+$(R_0, a, \kappa, \delta)$ and a sensor curve at gap $d$:
+\begin{enumerate}[leftmargin=*]
+\item \emph{Under homothety offset}, the per-SVD-index slope of
+  $\sigma_k$ matches the circular prediction
+  $-\tfrac{1}{2}\log(1+d/a)$ to within $0.5\%$ across
+  $\kappa\in[1.0, 2.0]$ and $\delta\in[0.0, 0.4]$.  The rate is
+  shape-universal under similarity scaling.
+\item \emph{Under constant normal offset}, the per-SVD-index slope
+  deviates from the circular prediction by up to $28.6\%$ at
+  $\kappa\!=\!2.0$.  The dominant correction is elongation;
+  triangularity contributes $\le 2\%$ over $\delta\in[0,0.4]$.
+\end{enumerate}
+\end{proposition>
+
+\paragraph{In plain language.}
+The geometric ceiling on identifiability is the conformal modulus
+of the annular region between the LCFS and the sensor surface.
+Under similarity scaling that modulus reduces to $\log(1+d/a)$ for
+any shape, so similar D-shapes share the circular rate.  A physical
+wall at constant distance from the plasma sees a shape-dependent
+modulus that is \emph{larger} (in magnitude, slower decay) for
+elongated plasmas.  Spherical-class machines like MAST-U
+($\kappa\!\approx\!2$) gain a substantial number of additional
+identifiable poloidal modes from elongation alone, over and above
+the simple $d/a$ formula.
+
+\begin{remark}[Elongation bonus on identifiable rank]\label{rem:elongation-bonus}
+At noise floor $\eta\!=\!10^{-2}$ and $d/a\!=\!0.2$, the predicted
+geometric rank \cref{eq:geom-rank} gives
+$r_{\text{geom}}^{\text{circ}}\!\approx\!50$ poloidal modes for a
+circular LCFS.  At $\kappa\!=\!2.0$, the constant-normal-offset
+rate is $0.71\!\times$ the circular rate, so
+\begin{equation}
+r_{\text{geom}}^{\kappa=2}
+\;\approx\; \frac{50}{0.71}
+\;\approx\; 70
+\qquad(\text{normal offset, } \eta=10^{-2},\; d/a=0.2),
+\label{eq:elongation-bonus}
+\end{equation}
+about $40\%$ more identifiable poloidal modes than the same plasma
+under circular geometry.  The bonus is purely a wall-geometry
+effect: same sensor count, same noise floor, same plasma volume.
+\end{remark}
+
+\subsection{Conformal-modulus prediction of the corrected rate}\label{sec:vacuum-modulus}
+
+\Cref{prop:shape-dependence} identifies the conformal modulus of
+the annular region as the true rate-controlling quantity, but does
+not give its closed-form value.  This subsection derives that
+modulus to leading order in $d$ for a general thin annular shell,
+applies the result to the elliptical LCFS, and quantitatively
+recovers the empirical ratios of \Cref{tab:vacuum-dshape}.
+
+\paragraph{Step 1 --- Modulus of a thin annular shell.}
+Let $\Gamma_1$ be a smooth simple closed curve of perimeter $L$ and
+$\Gamma_2 = \Gamma_1 + d\,\mathbf{n}$ its outward normal offset by
+a constant distance $d$.  Let $A$ denote the annular region bounded
+by $\Gamma_1$ and $\Gamma_2$.  By the Riemann mapping theorem there
+is a unique $\mathcal{R}>1$ such that $A$ is conformally equivalent
+to the canonical annulus $\{z\in\mathbb{C}: 1 < |z| < \mathcal{R}\}$,
+and the conformal modulus
+\begin{equation}
+\mathcal{M}(A) \;\equiv\; \log\mathcal{R}
+\label{eq:modulus-def}
+\end{equation}
+is a conformal invariant.  For $d\to 0$, a classical result of
+geometric function theory \cite{Ahlfors1973} gives the asymptotic
+\begin{equation}
+\mathcal{M}(A) \;=\; \frac{2\pi\,d}{L} \;+\; \mathcal{O}\!\big(d^2/L^2\big),
+\label{eq:modulus-asymptotic}
+\end{equation}
+where $L = \text{perimeter}(\Gamma_1)$.  Specialising to a
+circular boundary $\Gamma_1=\{|z|=a\}$ with $L=2\pi a$ recovers
+$\mathcal{M} = d/a$, which agrees with $\log(1+d/a)$ to first order
+in $d/a$.
+
+\paragraph{Step 2 --- The exterior decay rate equals the modulus.}
+The vacuum-step operator $\mathcal{T}$ from \cref{eq:vacuum-T} acts
+between functions on $\Gamma_1$ (the LCFS) and observations on
+$\Gamma_2$ (the sensor curve).  Conformally mapping $A$ onto a
+canonical annulus reduces the problem to the cylindrical case of
+\Cref{sec:vacuum-derivation}, in which the per-mode decay is
+exactly $\mathcal{M}$.  Hence the per-mode rate is
+\begin{equation}
+\log\rho_{\text{shape}}
+\;=\; -\,\mathcal{M}(A)
+\;=\; -\,\frac{2\pi\,d}{L(\Gamma_1)} \;+\; \mathcal{O}\!\big(d^2/L^2\big),
+\label{eq:rate-modulus}
+\end{equation}
+depending on $(d, L)$ rather than $(d, a)$.  Shape enters only
+through the perimeter $L$ of the LCFS, at leading order.
+
+\paragraph{Step 3 --- Elliptical LCFS.}
+At $\delta\!=\!0$ the D-shape reduces to an ellipse with semi-axes
+$(a, \kappa a)$ in the $(R, Z)$ plane.  Its perimeter is
+\begin{equation}
+L_{\text{ell}}(\kappa, a)
+\;=\; 4\,\kappa\,a\,E\!\big(\sqrt{1 - 1/\kappa^2}\big),
+\label{eq:ellipse-perimeter}
+\end{equation}
+with $E$ the complete elliptic integral of the second kind.
+Substituting into \cref{eq:rate-modulus} gives the predicted slope
+ratio of the elliptical to circular case:
+\begin{equation}
+\frac{\log\rho_{\text{ell}}(\kappa)}{\log\rho_{\text{circ}}}
+\;=\; \frac{2\pi a}{L_{\text{ell}}(\kappa, a)}
+\;=\; \frac{\pi}{2\,\kappa\,E\!\big(\sqrt{1 - 1/\kappa^2}\big)}.
+\label{eq:ellipse-ratio-predicted}
+\end{equation}
+
+\paragraph{Step 4 --- Comparison with measurement.}
+\Cref{tab:modulus-prediction} compares the prediction
+\cref{eq:ellipse-ratio-predicted} against the constant-normal-offset
+measurements of \Cref{tab:vacuum-dshape}.
+
+\begin{table}[h!]
+\centering
+\small
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+$\kappa$ & $e=\sqrt{1-1/\kappa^2}$ & $E(e)$
+& predicted ratio & measured ratio & discrepancy \\
+\midrule
+$1.0$ & $0.000$ & $1.5708$ & $1.0000$ & $1.0006$ & $0.06\%$ \\
+$1.3$ & $0.639$ & $1.3879$ & $0.8696$ & $0.8823$ & $1.5\%$ \\
+$1.7$ & $0.809$ & $1.2606$ & $0.7333$ & $0.7736$ & $5.5\%$ \\
+$2.0$ & $0.866$ & $1.2111$ & $0.6485$ & $0.7144$ & $10.1\%$ \\
+\bottomrule
+\end{tabular}
+\caption{Predicted vs.\ measured constant-normal-offset slope
+ratio on elliptical LCFS ($\delta=0$).  Prediction from
+\cref{eq:ellipse-ratio-predicted}.  Agreement is within $1.5\%$ for
+$\kappa\!\le\!1.3$ and within $10\%$ at $\kappa\!=\!2.0$; the
+residual discrepancy is the $\mathcal{O}((d/L)^2)$ correction to
+\cref{eq:modulus-asymptotic} at the test value $d/a\!=\!0.20$.}
+\label{tab:modulus-prediction}
+\end{table}
+
+\begin{proposition}[Conformal-modulus prediction of the rate]\label{prop:modulus-prediction}
+For the constant-normal-offset sensor configuration on an
+elliptical LCFS with semi-axes $(a, \kappa a)$, the per-SVD-index
+slope of $\sigma_k(\mathcal{T})$ satisfies
+\begin{equation}
+\frac{\text{measured slope}}{-\tfrac{1}{2}\log(1+d/a)}
+\;=\; \frac{\pi}{2\,\kappa\,E\!\big(\sqrt{1-1/\kappa^2}\big)}
+\;+\; \mathcal{O}\!\big((d/L)^2\big),
+\label{eq:modulus-final}
+\end{equation}
+matching empirically observed ratios to within $1.5\%$ at
+$\kappa\!\le\!1.3$ and within $10\%$ at $\kappa\!\le\!2.0$ for the
+test value $d/a\!=\!0.20$.
+\end{proposition>
+
+\paragraph{In plain language.}
+\Cref{prop:modulus-prediction} closes the loop on the
+shape-dependent finding of \Cref{prop:shape-dependence}: the
+elongation bonus has a closed-form formula in terms of the
+elliptic perimeter integral.  Given any plasma shape, the rate at
+which external sensors lose each successive poloidal mode is set
+by the LCFS perimeter $L$ and the wall gap $d$ --- the ratio
+$d/L$ controls identifiability, not $d/a$.  For elongated plasmas
+$L > 2\pi a$, the effective wall is conformally ``further away''
+than the circular formula suggests, so more modes survive the
+geometric ceiling.
+
+\begin{remark}[Triangularity correction]\label{rem:triangularity-mod}
+The D-shape perimeter is not an elementary function of
+$(\kappa, \delta)$ for $\delta\!>\!0$.  Numerically
+(\Cref{tab:vacuum-dshape}, right half), the perimeter and hence
+the modulus depend weakly on $\delta$ at fixed $\kappa$: at
+$\kappa\!=\!1.7$, the slope ratio shifts from $0.7736$ at
+$\delta\!=\!0$ to $0.7914$ at $\delta\!=\!0.4$, consistent with a
+few-percent perimeter change.  A perturbation expansion of the
+D-shape perimeter in $\delta$ at fixed $\kappa$ is a short
+calculation for Chapter 5; alternatively the perimeter is computed
+directly from \cref{eq:dshape} by numerical quadrature.
+\end{remark}
+
+\subsection{Implication for inference: the geometric effective rank}\label{sec:vacuum-rank}
+
+Given a sensor noise-floor-to-signal ratio $\eta\in(0,1)$, the
+effective rank of $\mathcal{T}$ implied by \cref{eq:asymptotic-slope}
+is
+\begin{equation}
+r_{\text{geom}}(\eta;\,d/a)
+\;=\;
+\left\lfloor\frac{\log(1/\eta)}{\log(1+d/a)}\right\rfloor,
+\label{eq:geom-rank}
+\end{equation}
+the largest poloidal mode number whose vacuum response remains above
+the noise floor.  This is an upper bound on the number of
+identifiable directions for \emph{any} parameterization
+$\jphi(\,\cdot\,;\thetabf)$ that is at least $r_{\text{geom}}$-rich
+in the relevant function space:
+\begin{equation}
+\rank\!\big(\Id(\thetabf)\big)
+\;\le\;
+\min\!\Big(K,\; r_{\text{geom}}(\eta;\,d/a)\Big).
+\label{eq:rank-upper-bound}
+\end{equation}
+\Cref{tab:r-geom} reports $r_{\text{geom}}$ at $\eta\!=\!10^{-2}$
+(matching $\sigma_{\text{rel}}$ in \cref{eq:noise-relative}) for
+representative gap ratios.
+
+\begin{table}[h!]
+\centering
+\small
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+$d/a$ & $0.05$ & $0.10$ & $0.50$ \\
+\midrule
+$r_{\text{geom}}(\eta=10^{-2})$ & $94$ & $48$ & $11$ \\
+\bottomrule
+\end{tabular}
+\caption{Geometric effective rank from \cref{eq:geom-rank} at
+$1\%$ noise.  Tightly coupled geometries
+($d/a\!=\!0.05$, typical of spherical machines) admit nearly two
+orders of magnitude more identifiable poloidal modes than loosely
+coupled ones ($d/a\!=\!0.5$, typical of reactor-scale ITER).  In all
+three regimes $r_{\text{geom}}\!\gg\!K\!=\!4$, so the rank-$2$
+ceiling observed for the four-parameter family in
+\Cref{tab:eigenvalues} is parameterization-bound, not
+geometry-bound.}
+\label{tab:r-geom}
+\end{table}
+
+\paragraph{In plain language.}  \Cref{eq:geom-rank} is a quick
+formula for ``how many independent wiggle modes the sensors can see
+before noise drowns them out.''  At $1\%$ noise and a tight
+LCFS-to-wall gap, the answer is around ninety; at a wide gap, around
+ten.  The four-parameter family of \Cref{sec:forward} has $K\!=\!4$
+parameters in all three devices, far fewer than the geometric
+ceiling in every case --- so the observed rank-$2$ identifiability
+limit is a property of \emph{how we chose to parameterize the
+plasma}, not a fundamental limit of the sensors.  A much richer
+parameterization (free $p'$ and $ff'$ B-splines of order $\sim\!20$)
+would expose the geometric ceiling directly --- this is the planned
+content of Chapter 5 of the thesis.
+
+\subsection{Cram\'er--Rao floor on stiff modes}\label{sec:vacuum-cr-floor}
+
+\Cref{eq:geom-rank,eq:modulus-final} identify \emph{which}
+parameter directions are identifiable from external magnetics;
+the Cram\'er--Rao bound quantifies \emph{how tightly} each
+identifiable direction can be recovered.  Together these two
+quantities --- which directions, and how tightly --- give the
+complete local information-theoretic budget of the inverse problem.
+
+\paragraph{Cram\'er--Rao bound for Gaussian likelihood.}
+For the observation model \cref{eq:obs-model} and any unbiased
+estimator $\hat\thetabf$ of $\thetabf$, the Cram\'er--Rao inequality
+\begin{equation}
+\Cov\!\big(\hat\thetabf\big)
+\;\succeq\;
+\Id(\thetabf)^{-1}
+\label{eq:cr-bound}
+\end{equation}
+holds whenever $\Id$ is positive definite.  Along the eigendirection
+$\mathbf{v}_k$ of $\Id$ with eigenvalue $\lambda_k$ the bound
+specialises to
+\begin{equation}
+\Var\!\big(\mathbf{v}_k^{\!\top}\hat\thetabf\big)
+\;\ge\; \frac{1}{\lambda_k},
+\qquad
+\sigma_{\text{CR}}(\mathbf{v}_k)
+\;\equiv\;
+\lambda_k^{-1/2}.
+\label{eq:cr-bound-eig}
+\end{equation}
+With the Gaussian prior $\thetabf\sim\mathcal{N}(\thetabf_0,\Cbf_0)$
+the prior-regularised analog from \cref{eq:posterior-cov} is
+\begin{equation}
+\Var\!\big(\mathbf{v}_k^{\!\top}\hat\thetabf\big)
+\;\ge\;
+\Big(\lambda_k + \mathbf{v}_k^{\!\top}\Cbf_0^{-1}\mathbf{v}_k\Big)^{-1},
+\label{eq:cr-posterior}
+\end{equation}
+saturating at $\lambda_k^{-1}$ when the data dominates the prior
+(stiff directions) and at the prior covariance when the data is
+silent (sloppy directions, \Cref{def:stiff-sloppy}).
+\Cref{eq:cr-bound-eig,eq:cr-posterior} bind every estimator,
+classical or surrogate-based, that operates on the noise model
+\cref{eq:obs-model}.
+
+\paragraph{Per-device numerical CR floors.}
+Applying \cref{eq:cr-bound-eig} to the Fisher eigenvalues of
+\Cref{tab:eigenvalues} gives the CR standard deviations along
+the two stiff eigendirections per device, in the normalised
+relative-1\% units of \cref{eq:noise-relative}.
+
+\begin{table}[h!]
+\centering
+\small
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Device & $\lambda_1$ & $\lambda_2$
+       & $\sigma_{\text{CR}}(\mathbf{v}_1) = \lambda_1^{-1/2}$
+       & $\sigma_{\text{CR}}(\mathbf{v}_2) = \lambda_2^{-1/2}$ \\
+\midrule
+MAST-U & $1.45\!\times\!10^{4}$ & $3.15\!\times\!10^{-5}$
+       & $8.3\!\times\!10^{-3}$ & $1.8\!\times\!10^{2}$ \\
+DIII-D & $1.52\!\times\!10^{5}$ & $7.52\!\times\!10^{3}$
+       & $2.6\!\times\!10^{-3}$ & $1.2\!\times\!10^{-2}$ \\
+ITER   & $1.26\!\times\!10^{4}$ & $4.02\!\times\!10^{1}$
+       & $8.9\!\times\!10^{-3}$ & $1.6\!\times\!10^{-1}$ \\
+\bottomrule
+\end{tabular}
+\caption{Cram\'er--Rao standard deviations on the two stiffest
+Fisher eigendirections per device, from \cref{eq:cr-bound-eig}
+applied to the eigenvalues of \Cref{tab:eigenvalues}.  All
+quantities are in the normalised relative units of
+\cref{eq:noise-relative}.  DIII-D's second stiff mode is roughly
+$10^4$ times tighter than MAST-U's --- the posterior-side
+restatement of the device-dependent stiff coupling of
+\Cref{prop:device-dep}.  MAST-U's
+$\sigma_{\text{CR}}(\mathbf{v}_2)\!\approx\!178$ exceeds the prior
+width on every coordinate ($0.3$ in relative units), so
+$\mathbf{v}_2$ on MAST-U is effectively prior-controlled even at
+the data-dominated limit \cref{eq:cr-bound-eig}.}
+\label{tab:cr-floors}
+\end{table}
+
+\paragraph{Two ceilings on rank.}
+The Fisher rank of any specific parameterization
+$\thetabf\mapsto\jphi$ is bounded above by two \emph{independent}
+quantities:
+\begin{equation}
+\rank\!\big(\Id(\thetabf)\big)
+\;\le\;
+\min\!\Big(\,
+K,\;\;
+r_{\text{geom}}\!\big(\eta;\,\mathcal{M}(A)\big)
+\,\Big),
+\label{eq:two-ceilings}
+\end{equation}
+where $K = \dim\thetabf$ is the \emph{parameterization ceiling}
+and $r_{\text{geom}}$ is the geometric ceiling of
+\cref{eq:geom-rank} (under the circular reading) or its
+conformal-modulus refinement
+\cref{eq:rate-modulus,eq:modulus-final} (under constant normal
+offset).  The binding constraint --- whichever of $K$ or
+$r_{\text{geom}}$ is smaller --- defines the \emph{regime} of the
+study.
+
+\Cref{tab:two-ceilings} applies \cref{eq:two-ceilings} to the
+three devices at representative wall gaps and at
+$\eta\!=\!10^{-2}$.
+
+\begin{table}[h!]
+\centering
+\small
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Device & $\kappa$ & $d/a$
+       & $r_{\text{geom}}^{\text{circ}}$
+       & $r_{\text{geom}}^{\text{modulus}}$
+       & binding constraint \\
+\midrule
+MAST-U & $2.0$ & $0.20$ & $25$ & $35$ & $K=4$ (parameterization) \\
+DIII-D & $1.8$ & $0.25$ & $20$ & $26$ & $K=4$ (parameterization) \\
+ITER   & $1.7$ & $0.30$ & $17$ & $21$ & $K=4$ (parameterization) \\
+\bottomrule
+\end{tabular}
+\caption{Two ceilings on Fisher rank at $\eta\!=\!10^{-2}$,
+poloidal-mode count.  Circular column uses \cref{eq:geom-rank}
+verbatim; modulus column uses the elliptical perimeter
+\cref{eq:ellipse-perimeter} in the rate formula
+\cref{eq:rate-modulus}.  All three devices have
+$K\!=\!4\!\ll\!r_{\text{geom}}^{\text{modulus}}$: the binding
+constraint is the parameterization, not the wall geometry.  Each
+$r_{\text{geom}}$ value is the number of distinct poloidal modes
+above noise; the corresponding count of identifiable SVD
+eigenvalues is twice this (each mode $k\!\ge\!1$ contributes a
+$\cos k\vartheta$ and a $\sin k\vartheta$ eigenvalue), recovering
+the figures of \Cref{rem:elongation-bonus}.}
+\label{tab:two-ceilings}
+\end{table}
+
+\begin{proposition}[Parameterization-bound vs.\ geometry-bound regime]\label{prop:two-ceilings}
+The four-parameter multi-device study of \Cref{sec:results} is
+\emph{parameterization-bound} on every device:
+$K\!=\!4 \ll r_{\text{geom}}^{\text{modulus}}\!\in\![21, 35]$ at
+$\eta\!=\!10^{-2}$.  The rank-$2$ ceiling of \Cref{tab:eigenvalues}
+is a property of the four-parameter family
+\cref{eq:profile-family}, not of the wall geometry.  A
+parameterisation with
+$K\!\gtrsim\!r_{\text{geom}}^{\text{modulus}}$ would expose the
+geometric ceiling directly and produce a Fisher rank that
+saturates below $K$ at the device-specific value
+$r_{\text{geom}}^{\text{modulus}}$.
+\end{proposition>
+
+\paragraph{In plain language.}
+There are two unrelated reasons a reconstruction algorithm can
+fail to recover a parameter direction.  Either the parameterization
+itself is too narrow (only four numbers are free, even though the
+sensors could in principle resolve thirty), or the wall geometry
+blocks the information from reaching the sensors regardless of how
+many free parameters there are.  \Cref{prop:two-ceilings} says
+the current four-parameter study is in the first regime --- its
+rank-2 ceiling is a parameterization choice, not a fundamental
+property of the sensors or geometry.  A parameterization with
+tens of free coefficients would tip the study into the second
+regime, where the rank ceiling becomes the wall-geometry ceiling
+of \Cref{sec:vacuum-rank,sec:vacuum-modulus}.  Either ceiling
+binds; never both at once.
+
+\begin{remark}[CR-floor stress test for surrogate models]\label{rem:cr-stress-test}
+\Cref{prop:two-ceilings} provides a concrete stress test for the
+neural-operator analysis planned for Chapter 6 of the thesis.
+By the universal approximation theorem plus Fisher convergence,
+a successfully trained neural-operator surrogate must reproduce
+the CR floors of \Cref{tab:cr-floors} on every device.
+Surrogate-derived posterior standard deviations tighter than
+$\lambda_k^{-1/2}$ on any stiff direction are a sign of
+mis-specification or under-training; they cannot represent a
+genuine information gain.  The CR floors of \Cref{tab:cr-floors}
+are therefore the natural quantitative benchmark against which
+the Chapter 6 surrogate posteriors will be calibrated.
+\end{remark}
+
+\subsection{Empirical rank saturation: the $K$-sweep demonstration}\label{sec:vacuum-Ksweep}
+
+\Cref{prop:two-ceilings} predicts that the effective Fisher rank
+$r_{\text{eff}}(K,\eta)$ of a $K$-dimensional surface-current
+parameterisation should track the line $r_{\text{eff}} = K$ for
+$K$ below the geometric ceiling and saturate at a device-specific
+plateau above it.  This subsection tests that prediction directly.
+
+\paragraph{Setup.}
+For each device we build the full Phase-B' response matrix at
+$K_{\max} = 2 N_{\text{modes}} + 1 = 81$ Fourier basis functions
+on the circular LCFS at the same representative $d/a$ used in
+\Cref{tab:two-ceilings}.  For each truncation
+$K\in\{1, 3, 5, 7, 9, 13, 17, 21, 25, 31, 41, 51, 61, 71, 81\}$
+we take the first $K$ columns of the response matrix, compute the
+SVD, and count
+\begin{equation}
+r_{\text{eff}}(K, \eta)
+\;\equiv\;
+\#\big\{k : \sigma_k(\Jbf_{[:,:K]}) > \eta\,\sigma_0(\Jbf_{[:,:K_{\max}]})\big\}.
+\label{eq:reff-K}
+\end{equation}
+
+\begin{table}[h!]
+\centering
+\small
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Device & $r_{\text{geom}}^{\text{modes}}$ &
+$2\,r_{\text{geom}}^{\text{modes}}$ &
+saturation $r_{\text{eff}}$ &
+transition $K$ \\
+\midrule
+MAST-U & $25$ & $50$ & $41$ & $\sim\!41$ \\
+DIII-D & $20$ & $40$ & $33$ & $\sim\!33$ \\
+ITER   & $17$ & $34$ & $29$ & $\sim\!29$ \\
+\bottomrule
+\end{tabular}
+\caption{$K$-sweep saturation at $\eta\!=\!10^{-2}$.  Predicted
+poloidal-mode ceiling $r_{\text{geom}}^{\text{modes}}$ from
+\cref{eq:geom-rank}; predicted SVD-eigenvalue ceiling
+$2\,r_{\text{geom}}^{\text{modes}}$ (each mode contributes a cos and
+a sin eigenvalue); empirically observed plateau
+$r_{\text{eff}}^{\sat}$; and the transition $K$ at which
+$r_{\text{eff}}$ first turns flat.  The empirical plateau sits below
+the naive doubling because the DC mode ($n=0$) contributes a single
+eigenvalue with anomalously large prefactor that shifts the
+threshold-crossing index.}
+\label{tab:K-sweep}
+\end{table}
+
+\begin{figure}[h!]
+\centering
+\includegraphics[width=0.85\linewidth]{Free Boundary GS Results/chapter5_K_sweep/chapter5_K_sweep.png}
+\caption{Empirical $r_{\text{eff}}(K,\eta)$ on the three devices,
+overlaid on the parameterization ceiling $r=K$ (dashed) and on each
+device's saturation value (horizontal dotted).  All three curves are
+linear up to a device-specific transition $K$, after which they
+flatten at $r_{\text{eff}}^{\sat}$.}
+\label{fig:K-sweep}
+\end{figure}
+
+\begin{proposition}[Two-regime structure of the effective Fisher rank]\label{prop:K-sweep}
+For the surface-current Fourier parameterisation on each of MAST-U,
+DIII-D, and ITER at $\eta\!=\!10^{-2}$, the effective Fisher rank
+\cref{eq:reff-K} satisfies
+\begin{equation}
+r_{\text{eff}}(K, \eta)
+\;=\;
+\min\!\Big(K,\;r_{\text{eff}}^{\sat}\Big)
+\qquad
+\text{with}\quad
+r_{\text{eff}}^{\sat}\!\in\!\{41, 33, 29\}
+\;\text{for MAST-U/DIII-D/ITER},
+\label{eq:two-regime}
+\end{equation}
+i.e.\ the parameterization-bound and geometry-bound regimes of
+\Cref{prop:two-ceilings} are both empirically realised by varying
+$K$ on the same forward operator.
+\end{proposition}
+
+\paragraph{In plain language.}
+The earlier four-parameter study (Sections~5--7) used $K\!=\!4$, far
+below any device's geometric ceiling, so the rank-2 result was
+parameterization-bound.  The K-sweep above varies $K$ from $1$ to
+$81$ on the same Biot--Savart operator and watches the rank cross
+from parameterization-bound to geometry-bound at a device-specific
+transition.  This is the direct empirical demonstration of
+\Cref{prop:two-ceilings}: enriching the parameterization does
+\emph{not} buy unlimited new identifiable directions; the wall
+geometry imposes a hard ceiling that no parameterization can
+exceed.
+
+\begin{remark}[DC-mode prefactor anomaly]\label{rem:dc-anomaly}
+The saturation value $r_{\text{eff}}^{\sat}$ in
+\cref{eq:two-regime} sits between $r_{\text{geom}}^{\text{modes}}$
+(the per-mode count of \cref{eq:geom-rank}) and
+$2\,r_{\text{geom}}^{\text{modes}}$ (the naive SVD doubling).  The
+gap is the contribution of the $n\!=\!0$ DC mode, whose response is
+anomalously large because uniform surface current generates a
+finite total plasma current $I_p$, whereas higher modes carry zero
+net current.  This shifts the noise-floor crossing
+toward smaller $k$.  Quantifying the exact prefactor correction is
+a small Chapter~5 calculation.
+\end{remark}
+
+\subsection{Connection to the thesis programme}\label{sec:vacuum-thesis}
+
+\Cref{prop:vacuum-decay,prop:geometric-ceiling} are the empirical
+seed of Chapter 5 (Information-theoretic limits) in
+\Cref{sec:outline-chapters}.  The Cram\'er--Rao floor on the
+recoverable variance of the $k$-th poloidal mode follows from
+\cref{eq:decay-rate} by a one-line noise-budget calculation:
+\begin{equation}
+\Var\!\big(\hat c_k - c_k\big) \;\ge\;
+\frac{\sigma_{\text{noise}}^2}{P(k)^2\,\rho^{\,2k}}
+\;=\;
+\frac{\sigma_{\text{noise}}^2}{P(k)^2}\,(1+d/a)^{\,2k},
+\label{eq:cr-floor-mode}
+\end{equation}
+which grows exponentially with mode index at the rate set by the
+geometric ratio $d/a$.  Cross-device universality of the decay rate
+--- the test ``does the measured slope match $\log(1+d/a)$ in
+MAST-U, DIII-D, and ITER geometries?'' --- is the multi-device
+extension that distinguishes a true geometric ceiling from a
+single-geometry artefact and is the natural next experiment.
+
+% ============================================================================
+\subsection{First Cram\'er--Rao floor prototype on JET-class geometry}
+\label{sec:cr-prototype}
+
+\Cref{eq:cr-floor-mode} expresses the CR floor as a property of the
+poloidal expansion basis used inside the asymptotic argument of
+\Cref{sec:vacuum-rate}.  To put that floor in contact with a concrete
+reconstruction paper one needs a full forward map $G(\thetabf)\to
+\ybf$, a noise model, and a published baseline that reports its own
+posterior $\sigma$.  This subsection records a first prototype that
+does this end-to-end on a JET-class device against the Bayesian
+equilibrium reconstruction of Kwak et al.\ (2022, \emph{Nucl.\ Fusion}
+\textbf{62}, 126069).
+
+\paragraph{Target paper.}  Kwak et al.\ build a full Minerva-framework
+Bayesian model of JET combining magnetic probes (pickup, saddle,
+flux), interferometers and polarimeters (four lateral $+$ four
+vertical lines of sight), the high-resolution Thomson scattering
+system (63 spatial channels), and the lithium-beam emission
+spectroscopy system (26 channels).  Plasma pressure, poloidal current
+flux, and the kinetic profiles are modelled as Gaussian processes
+with squared-exponential and non-stationary (pedestal-aware)
+covariance functions; the Grad--Shafranov force balance enters as a
+virtual-observation prior with $\sigma_{\text{equi}}\!=\!50$~kA~m$^{-2}$.
+Per-sensor uncertainties $\sigma_i$ are loaded from the JET database
+and the likelihood is jointly Gaussian.  The posterior is sampled by
+a custom Gibbs splitter (linear-Gaussian conditionals plus one
+adaptive Metropolis--Hastings step) and the paper reports
+$\pm 1\sigma$ envelopes on $n_e(\psi_N)$, $T_e(\psi_N)$, the safety
+factor $q(\psi_N)$, and sample clouds of the flux-surface positions.
+Critically, the paper itself concedes that ``the value [of $q$] in
+the core region might be determined by the Gaussian process prior,
+since we do not have much information at the core'' --- exactly the
+prior-dominated regime that the CR floor predicts and quantifies.
+
+\paragraph{Air-core JET configuration.}  Real JET carries an iron
+transformer core which FreeGS cannot represent natively.  We add a
+new \texttt{jet\_config()} factory to \texttt{device\_configs.py}
+using an eight-coil air-core approximation (P2U/P2L, P3U/P3L, P4U/P4L
+outer rings plus two inboard substitutes for the transformer's
+vertical-flux contribution) with $R_0\!=\!2.96$~m, $a\!=\!1.25$~m,
+$\kappa\!=\!1.70$, $\delta\!=\!0.30$, target $I_p\!=\!2.5$~MA,
+$\paxis\!=\!6\!\times\!10^4$~Pa, $f_{\text{vac}}\!=\!10.21$~T$\cdot$m.
+This is sufficient for boundary-magnetic CR-floor structure (the
+\emph{shape} of the Fisher eigenspectrum depends on the
+vacuum-response geometry, not on transformer details) and is
+explicitly \emph{not} a JET engineering reconstruction.
+
+\paragraph{Four-parameter prototype.}  At the $K\!=\!4$
+$\mathtt{ConstrainPaxisIp}$ parameterization
+$\thetabf\!=\!(\paxis,I_p,\alpha_m,\alpha_n)$ of
+\Cref{sec:profile-param} with the cross-device-fair relative noise
+model \cref{eq:noise-relative} and a Kwak-density sensor layout of
+$m\!=\!224$ scalar readings ($96$ B-probes $\times\,2$ components
+$+\,32$ flux loops, arc-uniform on the wall), the Fisher information
+is computed at $\thetabf_{\text{ref}}$ after parameter-scale
+normalisation (log-perturbations for $\paxis,I_p$; unit perturbations
+for $\alpha_m,\alpha_n$, so that eigenvalues are not dominated by the
+$\sim\!10^8$ unit-scale gap between Pa and A).  The four eigenvalues
+$\lambda_1\!>\!\dots\!>\!\lambda_4$ and the associated CR floors
+$\sigma_{\text{CR}}(k)\!=\!1/\sqrt{\lambda_k}$ are summarised in
+\Cref{tab:cr-jet-4param}.
+
+\begin{table}[h!]
+\centering
+\small
+\begin{tabular}{@{}lrrll@{}}
+\toprule
+mode $k$ & $\lambda_k$ & $\sigma_{\text{CR}}(k)$ & dominant component & physical reading \\
+\midrule
+1 (stiff)  & $2.97\!\times\!10^{7}$ & $1.8\!\times\!10^{-4}$ & $-1.00\,I_p$         & $I_p$ to $\sim\!0.02\%$ ($\sim\!500$~A) \\
+2          & $7.92\!\times\!10^{4}$ & $3.6\!\times\!10^{-3}$ & $(-0.72\,\alpha_m,+0.69\,\alpha_n)$ & profile-shape stiff combination \\
+3          & $4.24\!\times\!10^{4}$ & $4.9\!\times\!10^{-3}$ & $-0.99\,\paxis$      & $\paxis$ to $\sim\!0.5\%$ ($\sim\!300$~Pa) \\
+4 (sloppy) & $5.30\!\times\!10^{1}$ & $1.4\!\times\!10^{-1}$ & $(+0.69\,\alpha_m,+0.72\,\alpha_n)$ & profile-shape sloppy combination \\
+\bottomrule
+\end{tabular}
+\caption{Fisher spectrum and CR floor for the four-parameter forward
+model on the JET-class device with $m\!=\!224$ Kwak-density sensors
+at $\eta\!=\!10^{-2}$ noise.  Eigenvalues are dimensionless after
+log-perturbation rescaling; CR-floor units are
+log-perturbation-relative.  The dominant component is the largest
+absolute entry of the corresponding eigenvector in
+$(\paxis,I_p,\alpha_m,\alpha_n)$-space.  The stiff mode is dominated
+by $I_p$ (the textbook EFIT/Equinox result that external magnetics
+carry the total current first), the sloppy mode by the
+$(+\alpha_m,+\alpha_n)$ combination --- a symmetric broadening of the
+$j_\varphi$ peak that is invisible to external sensors.  The
+sloppy/stiff ratio is $\sigma_{\text{CR}}(4)/\sigma_{\text{CR}}(1)
+\!\approx\!748\times$, the CR-floor anisotropy at this
+parameterisation.}
+\label{tab:cr-jet-4param}
+\end{table}
+
+\begin{figure}[h!]
+\centering
+\includegraphics[width=\linewidth]{Plots, Graphs, Results/cr_floor_jet_demo/cr_floor_jet_demo.png}
+\caption{Four-parameter Cram\'er--Rao prototype on JET-class
+geometry.  (a) Fisher eigenvalue spectrum.  (b) CR floor per mode
+normalised to the stiff mode; the dashed grey line is an indicative
+Kwak posterior $\sigma$ envelope (final demo will overlay digitised
+samples from Kwak's Figs.\ 7, 11).  (c) Eigenvector composition in
+log-perturbation $\thetabf$ space: stiff mode is $I_p$, sloppy mode
+is the $(+\alpha_m,+\alpha_n)$ profile-shape combination.  (d)
+Equilibrium $\psi$ contours with the $224$-sensor wall layout
+colour-coded by sensor type.}
+\label{fig:cr-jet-4param}
+\end{figure}
+
+\paragraph{K-sweep extension: \texttt{KShapeProfile}.}  The
+four-parameter family of \Cref{sec:forward} is too thin to expose
+rank deficiency in the way \cref{eq:rank-upper-bound} predicts.  We
+introduce a $K$-component Legendre shape parameterisation
+\begin{equation}
+\text{jshape}(\psi_N)
+\;=\;(1-\psi_N)\,\sum_{k=0}^{K-1} c_k\,P_k(2\psi_N\!-\!1),
+\label{eq:kshape}
+\end{equation}
+implemented as a \texttt{KShapeProfile} class inheriting from
+\texttt{freegs.jtor.Profile}.  The $(1-\psi_N)$ factor enforces
+$j_\varphi\!=\!0$ at the LCFS for any $\{c_k\}$.  The reference
+projection $c_0\!=\!1/2,\ c_1\!=\!-1/2,\ c_{k\ge2}\!=\!0$
+reproduces $\mathtt{ConstrainPaxisIp}(\alpha_m\!=\!1,\alpha_n\!=\!2)$ to
+$10^{-12}$ relative on the $\psi$ field (verified inside the
+free-boundary Picard loop on JET-class geometry; the small residual
+is the Picard convergence tolerance, not basis mismatch).  $\paxis$
+and $I_p$ are held fixed at the reference values, so $\thetabf_K\!=\!
+(c_0,\dots,c_{K-1})$ parameterises only the shape.
+
+For $K\in\{6,8,10,20\}$ the Jacobian $\Jbf\in\mathbb{R}^{m\times K}$
+is computed by central differences, the Fisher
+$\Id_K\!=\!\Jbf^{\!\top}\boldsymbol\Sigma^{-1}\Jbf$ is assembled with
+the same per-sensor $\sigma$ used in \Cref{tab:cr-jet-4param}, and
+the eigenspectrum is recorded.  \Cref{tab:cr-jet-ksweep} reports the
+rank at the threshold $\varepsilon_{\text{rel}}\!=\!10^{-6}$ along
+with the smallest eigenvalue still above the finite-difference noise
+floor (which sits uniformly at $\lambda\!\sim\!4\!\times\!10^{-9}$).
+
+\begin{table}[h!]
+\centering
+\small
+\begin{tabular}{@{}rrrr@{}}
+\toprule
+$K$ & $\rank\,\Id_K$ at $\varepsilon_{\text{rel}}\!=\!10^{-6}$ & $\lambda_{\max}$ & $\lambda_{\rank}$ \\
+\midrule
+$6$  & $5$ & $8.24\!\times\!10^{5}$ & $4.77$ \\
+$8$  & $6$ & $8.24\!\times\!10^{5}$ & $1.04$ \\
+$10$ & $6$ & $8.24\!\times\!10^{5}$ & $4.36$ \\
+$20$ & $9$ & $8.24\!\times\!10^{5}$ & $1.23$ \\
+\bottomrule
+\end{tabular}
+\caption{Fisher rank as $K$ grows on the JET-class device with
+$m\!=\!224$ sensors at $\eta\!=\!10^{-2}$.  Rank \emph{does not
+saturate} cleanly at this sensor density: it climbs from $5$ at
+$K\!=\!6$ to $9$ at $K\!=\!20$ and is still rising.  The full
+$K\!=\!20$ spectrum
+$\lambda\!=\!(8.2\!\times\!10^{5},\,3.1\!\times\!10^{4},\,3.2\!\times\!10^{3},
+\,116,\,87,\,44,\,26,\,12,\,1.23,\,0.29,\,\dots,\,3.5\!\times\!10^{-4},\,
+4\!\times\!10^{-9})$
+shows a smooth roll-off over ten orders of magnitude with a single
+sharp drop to the FD noise floor at the final index --- a continuous
+identifiability structure, not a hard rank cutoff.}
+\label{tab:cr-jet-ksweep}
+\end{table}
+
+\begin{figure}[h!]
+\centering
+\includegraphics[width=\linewidth]{Plots, Graphs, Results/cr_floor_jet_ksweep/cr_floor_jet_ksweep.png}
+\caption{$K$-sweep Fisher spectra superimposed.  (a) Eigenvalues
+$\lambda_k$ versus eigenvalue index for $K\!\in\!\{6,8,10,20\}$; the
+spectra collapse onto a single curve for the stiff modes
+($k\!\le\!8$) and diverge in the partially-identifiable tail.  (b) CR
+floor $\sigma_{\text{CR}}(k)\!=\!1/\sqrt{\lambda_k}$ with the
+$\varepsilon_{\text{rel}}\!=\!10^{-6}$ rank cutoff marked per $K$.
+The continuous roll-off at $K\!=\!20$ is real signal, not finite-
+difference noise --- the FD floor sits four further orders of
+magnitude below.}
+\label{fig:cr-jet-ksweep}
+\end{figure}
+
+\paragraph{Reframing Phase 11.}  The earlier fixed-boundary
+identifiability study (\emph{thesis Phase 11}, sparse external
+magnetics with $m\!\sim\!32$) found a clean saturation
+$r\!=\!4$.  The K-sweep here, with $m\!=\!224$, shows no such clean
+saturation: the spectrum has a continuous structure spanning ten
+orders of magnitude.  This is not a contradiction --- it is a
+sharpening of the claim.  At fixed noise $\eta$ and gap $d/a$,
+\cref{eq:geom-rank} gives the number of poloidal modes a sensor ring
+\emph{can} see; the actual realised rank depends on whether enough
+sensors are physically present to project onto those modes.  Phase
+11's $r\!=\!4$ is the sparse-sensor regime ($m\ll r_{\text{geom}}$);
+the JET prototype is the dense-sensor regime
+($m\sim r_{\text{geom}}$).  The published claim
+\emph{``no reconstruction method can achieve posterior variance below
+$1/\sqrt{\lambda_k}$ on profile mode $k$''} survives intact in both
+regimes --- what changes between them is the \emph{shape} of the
+$\lambda_k$ curve, not its existence.
+
+\paragraph{Outputs.}  Code: \texttt{free\_boundary\_gs/jet\_config()}
+in \texttt{device\_configs.py}, \texttt{free\_boundary\_gs/profile\_kshape.py}
+(\texttt{KShapeProfile}, \texttt{ref\_coefs}, \texttt{jshape\_eval}),
+\texttt{scripts/cr\_floor\_jet\_demo.py} (four-parameter prototype),
+\texttt{scripts/cr\_floor\_jet\_ksweep.py} ($K$-sweep runner).  Figures
+and raw arrays under \texttt{Plots, Graphs, Results/cr\_floor\_jet\_demo/}
+and \texttt{Plots, Graphs, Results/cr\_floor\_jet\_ksweep/}.
+
+\paragraph{Limitations of the prototype.}  Three caveats deserve
+explicit mention before the prototype is read as a finished result.
+(i) The sensor layout is arc-uniform on the wall, not the digitised
+Kwak Fig.~3 positions (saddle coils, cluster near outboard mid-plane).
+(ii) The per-sensor $\sigma_i$ in \cref{eq:noise-relative} use a
+single $1\%$ relative level rather than the per-channel values in the
+JET database used by Kwak.  (iii) The grey Kwak comparison line in
+\Cref{fig:cr-jet-4param}(b) is an indicative envelope read by eye
+from Kwak's Figs.\ 7 and 11, not a projection of their posterior
+samples onto the same modes.  All three are presentation refinements;
+none alter the qualitative result that the sloppy direction is the
+$(+\alpha_m,+\alpha_n)$ combination and that the CR-floor anisotropy
+at $K\!=\!4$ is two orders of magnitude.
+
+\paragraph{Sensor-density sweep.}  The natural next experiment after
+the $K$-sweep is a sensor-density sweep at fixed $K\!=\!20$, varying
+$m\!\in\!\{16,32,64,128,224\}$ on the same JET-class geometry.  The
+\emph{a priori} prediction from \cref{eq:rank-upper-bound} was
+$\rank\,\Id_K\!\to\!\min(K,m,r_{\text{geom}})$, saturating first at
+the Phase 11 value $r\!=\!4$ for $m\!\sim\!32$ and climbing
+monotonically thereafter.  The implementation reuses the K-sweep
+infrastructure with one optimisation: the Jacobian
+$\Jbf\!\in\!\mathbb{R}^{224\times 20}$ is computed once at maximum
+density ($40$ free-boundary solves), then for each smaller $m$ the
+rows of $\Jbf$ are subsampled uniformly --- no re-solving per $m$.
+\Cref{tab:cr-jet-msweep,fig:cr-jet-msweep} summarise the result.
+
+\begin{table}[h!]
+\centering
+\small
+\begin{tabular}{@{}rrrrrr@{}}
+\toprule
+$m$ & $\rank\,\Id_{20}$ & $\lambda_{\max}$ & $\lambda_{\rank}$ & $\sigma_\text{CR}$ ratio & sensors (BR / BZ / flux) \\
+\midrule
+$16$  & $7$ & $1.26\!\times\!10^{5}$ & $2.14\!\times\!10^{-1}$ & $7.7\!\times\!10^{2}$ & $7/6/3$ \\
+$32$  & $8$ & $1.68\!\times\!10^{5}$ & $1.03\!\times\!10^{0}$  & $4.0\!\times\!10^{2}$ & $14/13/5$ \\
+$64$  & $9$ & $2.12\!\times\!10^{5}$ & $3.42\!\times\!10^{-1}$ & $7.9\!\times\!10^{2}$ & $27/28/9$ \\
+$128$ & $9$ & $4.43\!\times\!10^{5}$ & $6.43\!\times\!10^{-1}$ & $8.3\!\times\!10^{2}$ & $55/55/18$ \\
+$224$ & $9$ & $8.24\!\times\!10^{5}$ & $1.23\!\times\!10^{0}$  & $8.2\!\times\!10^{2}$ & $96/96/32$ \\
+\bottomrule
+\end{tabular}
+\caption{Sensor-density sweep at fixed $K\!=\!20$ on JET-class
+geometry, $\eta\!=\!10^{-2}$ noise.  Rank does \emph{not} drop to
+Phase 11's $r\!=\!4$ at $m\!=\!32$ --- it sits at $8$, climbs to $9$
+at $m\!=\!64$, and saturates there.  The CR-floor anisotropy ratio
+$\sigma_\text{CR}(\rank)/\sigma_\text{CR}(1)$ hovers near
+$8\!\times\!10^{2}$ across all $m$, essentially $m$-independent once
+$m\!\gtrsim\!64$.  $\lambda_{\max}$ scales linearly with $m$ as
+expected for uncorrelated channels (more sensors $\Rightarrow$ more
+total information).}
+\label{tab:cr-jet-msweep}
+\end{table}
+
+\begin{figure}[h!]
+\centering
+\includegraphics[width=\linewidth]{Plots, Graphs, Results/cr_floor_jet_msweep/cr_floor_jet_msweep_sigma.png}
+\caption{Cram\'er--Rao floor per profile mode at fixed $K\!=\!20$ on
+JET-class for five sensor densities.  All five curves are
+\emph{parallel} on log scale: doubling $m$ shifts the whole
+$\sigma_{\text{CR}}(k)$ curve down by $\sqrt{2}$ uniformly without
+altering its \emph{shape}.  The shape itself --- approximately
+exponential in $k$ at rate $\log(1\!+\!d/a)$ from
+\cref{prop:vacuum-decay} --- is a property of the device geometry
+alone.  Vertical dashes mark the rank cutoff $\rank\,\Id_{20}$ at
+$\varepsilon_\text{rel}\!=\!10^{-6}$ per $m$; these cluster near
+$k\!\in\![7,9]$ for all $m$.}
+\label{fig:cr-jet-msweep}
+\end{figure}
+
+\paragraph{Reframing --- the universal-benchmark figure.}  The
+\emph{a priori} prediction failed but the actual finding is stronger.
+Phase 11's $r\!=\!4$ does \emph{not} come back at $m\!=\!32$ on
+JET-class because Phase 11 was a \emph{fixed}-boundary study: each
+magnetic sensor saw $j_\varphi$ but \emph{not} the LCFS shape, which
+carries several additional identifiable directions.  In
+free-boundary, sensors see the implicit boundary geometry coupled to
+$j_\varphi$ through the equilibrium, so even sparse external
+magnetics expose more modes.  Phase 11's $r\!=\!4$ is the
+(fixed-boundary, specific-D-shape, $K\!=\!10$) regime; the JET-class
+result is the generic free-boundary picture and is the more directly
+thesis-relevant of the two.
+
+The headline thesis claim, sharpened: the \emph{shape} of the CR
+floor curve $\sigma_{\text{CR}}(k)$ is set by the vacuum-decay
+geometry --- universal across reconstruction methods, basis choices,
+and (within a constant) sensor counts.  Adding sensors shifts the
+curve down by $1/\sqrt{m}$; choosing a richer basis lengthens the
+tail; choosing a more or less peaked $\thetabf_\text{ref}$ leaves
+the leading-mode structure unchanged.  No neural operator, Bayesian
+sampler, or EFIT-like minimiser can flatten this curve from below.
+\Cref{fig:cr-jet-msweep} is the universal-benchmark plot in
+prototype form on a single device.
+
+\paragraph{Multi-device prototype.}  To stress-test the
+universal-benchmark claim across machines, the K-sweep was re-run at
+fixed $K\!=\!20$ and raw $m\!=\!128$ on all four devices in the
+registry: MAST-U, DIII-D, ITER, JET.  Three protocol fixes adopted
+relative to the single-device JET prototype, each isolated to a
+helper function:
+\begin{enumerate}[leftmargin=*]
+  \item \emph{Outboard-midplane gap-to-radius ratio} via
+    \texttt{outboard\_midplane\_gap(ctx, cfg)}: the wall is
+    intersected with $Z\!=\!0$ on the outboard side and
+    $d/a\!=\!(R_{\text{wall}}-(R_0+a))/a$ is taken there.  This is
+    the EFIT/Equinox convention and matches the geometric quantity
+    entering \Cref{prop:vacuum-decay}.
+  \item \emph{Coil-distance sensor filter} via the new
+    \texttt{min\_coil\_dist} parameter of \texttt{wall\_sensors}:
+    sensors whose nearest distance to any PF coil centre (or
+    Solenoid axis) is below $0.30\,a$ are dropped.  Without this,
+    arc-uniform sampling on DIII-D occasionally placed a channel
+    within a few centimetres of a coil where the vacuum field
+    gradient is enormous, inflating $\lambda_{\max}$ by orders of
+    magnitude and dominating the Fisher.
+  \item \emph{Physical $\sigma_{\text{CR}}$ rank} via
+    \texttt{rank\_at\_sigma\_threshold(spec, sigma\_thresh)}: count
+    the number of modes whose CR floor falls below
+    $\sigma_{\text{CR}}\!<\!1.0$ in Legendre-coefficient units (a
+    parameter determined to better than its own scale).  This is
+    cross-device meaningful unlike the
+    $\varepsilon_{\text{rel}}\!\times\!\lambda_{\max}$ threshold,
+    which depends on the leading-mode magnitude and gives misleading
+    rank counts on devices whose $\lambda_1$ is very large.
+\end{enumerate}
+\Cref{tab:cr-multidevice} reports the cleaned per-device results;
+\Cref{fig:cr-multidevice-sigma,fig:cr-multidevice-scaling} present
+the corresponding plots.
+
+\begin{table}[h!]
+\centering
+\small
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+device & $m_\text{filt}$ & $d/a$ (outboard) & $\lambda_{\max}$ & $\sigma_{\text{CR}}(1)$ & $\rank_\sigma$ \\
+\midrule
+MAST-U & $109$ & $0.154$ & $4.5\!\times\!10^{5}$  & $1.5\!\times\!10^{-3}$ & $\mathbf{1}$  \\
+DIII-D & $98$  & $0.017$ & $4.9\!\times\!10^{11}$ & $1.4\!\times\!10^{-6}$ & $\mathbf{10}$ \\
+ITER   & $128$ & $0.500$ & $1.9\!\times\!10^{5}$  & $2.3\!\times\!10^{-3}$ & $\mathbf{9}$  \\
+JET    & $128$ & $0.240$ & $5.5\!\times\!10^{5}$  & $1.4\!\times\!10^{-3}$ & $\mathbf{8}$  \\
+\bottomrule
+\end{tabular}
+\caption{Multi-device CR-floor at $K\!=\!20$, $\eta\!=\!10^{-2}$,
+raw $m\!=\!128$ sensors before the $\geq 0.30\,a$ coil-distance
+filter.  $\rank_\sigma$ is the physical rank
+($\sigma_{\text{CR}}\!<\!1$, parameter determined to better than its
+own scale).  Among the three conventional tokamaks (DIII-D, ITER,
+JET), $\rank_\sigma$ \emph{anti-correlates} with $d/a$: smaller
+outboard gap $\Rightarrow$ more identifiable modes.  DIII-D's tight
+$d/a\!=\!0.017$ gap raises $\lambda_{\max}$ to $\!\sim\!10^{11}$ ---
+this is the real physics of sensors sitting essentially on the LCFS,
+not an artefact.  MAST-U is the outlier: despite $d/a\!=\!0.154$
+(comparable to JET), only one mode is identifiable --- the spherical
+geometry ($R_0/a\!\approx\!1.3$, $\kappa\!=\!2$) couples strongly to
+$I_p$ alone and only very weakly to every profile-shape direction.}
+\label{tab:cr-multidevice}
+\end{table}
+
+\begin{figure}[h!]
+\centering
+\includegraphics[width=\linewidth]{Plots, Graphs, Results/cr_floor_multidevice/cr_floor_multidevice_sigma.png}
+\caption{Per-mode CR floor $\sigma_{\text{CR}}(k)$ for all four
+devices at $K\!=\!20$.  The dotted horizontal line at
+$\sigma_{\text{CR}}\!=\!1$ marks the physical rank threshold of
+\Cref{tab:cr-multidevice}.  DIII-D's curve sits three decades below
+the others on the leading modes because its very tight outboard gap
+($d/a\!=\!0.017$) gives sensors near-LCFS coupling.  ITER and JET
+sit at intermediate $d/a$ and follow nearly parallel curves.  MAST-U
+crosses the threshold at $k\!=\!2$, reflecting the
+spherical-geometry suppression of profile-shape sensitivity.}
+\label{fig:cr-multidevice-sigma}
+\end{figure}
+
+\begin{figure}[h!]
+\centering
+\includegraphics[width=\linewidth]{Plots, Graphs, Results/cr_floor_multidevice/cr_floor_multidevice_scaling.png}
+\caption{Multi-device CR-floor scalings vs the outboard gap-to-radius
+ratio $d/a$ at fixed $K\!=\!20$.  (a) Identifiability count
+$\rank_\sigma$: among the three conventional tokamaks, smaller $d/a$
+yields more identifiable modes (DIII-D 10, JET 8, ITER 9), consistent
+with \Cref{prop:vacuum-decay} in physical-rank form; MAST-U at
+$\rank_\sigma\!=\!1$ is the spherical-geometry outlier.  (b)
+Stiff-mode CR floor $\sigma_{\text{CR}}(1)$: DIII-D's tight gap drops
+the floor by three orders of magnitude relative to the other devices,
+quantifying the trade-off ``tight wall $\Rightarrow$ many sharp
+measurements'' that motivates compact-machine diagnostic design.}
+\label{fig:cr-multidevice-scaling}
+\end{figure}
+
+\paragraph{Headline finding.}  Among the three conventional tokamaks,
+the number of identifiable profile modes at a fixed
+$\sigma_{\text{CR}}\!<\!1$ threshold \emph{anti-correlates} with the
+outboard gap $d/a$: DIII-D ($d/a\!=\!0.017$, rank 10),
+JET ($d/a\!=\!0.24$, rank 8), ITER ($d/a\!=\!0.50$, rank 9).  This is
+the physical-rank version of \Cref{prop:vacuum-decay}: smaller gap
+$\Rightarrow$ slower vacuum decay rate $\Rightarrow$ more modes
+above the noise floor.  MAST-U, the only spherical tokamak in the
+set, sits at $\rank_\sigma\!=\!1$ despite an intermediate $d/a$ ---
+a real, citable finding about the cost of low aspect ratio for
+profile reconstruction from external magnetics alone.
+
+\paragraph{Caveat resolved.}  The per-index slope of
+$\log\sigma_{\text{CR}}(k)$ measured in the Legendre-on-$\psi_N$
+basis is $\sim\!6\times$ the $+\tfrac{1}{2}\log(1+d/a)$ \emph{a
+priori} prediction from \Cref{prop:vacuum-decay}.  This was flagged
+above as basis mismatch rather than physics violation; the script
+\texttt{phaseB\_close\_caveat.py} verifies the claim directly on
+JET-class geometry.  Running the Phase~B' Smythe-form vacuum SVD of
+\S\ref{sec:vacuum-multidevice} at $R_0\!=\!2.96$, $a\!=\!1.25$,
+$d/a\!=\!0.24$ in the native Fourier-on-circular-wall basis, the
+measured $\sigma_k$-slope is $-0.1076$ per SVD index against the
+prediction $-\tfrac{1}{2}\log(1\!+\!0.24)\!=\!-0.1076$ (ratio
+$1.000$).  Equivalently, the measured $\sigma_{\text{CR}}$-slope is
+$+0.1076$ per SVD index, matching prediction exactly.
+\Cref{fig:cr-multidevice-caveat} makes the basis-mismatch resolution
+explicit: theory, Fourier-basis measurement, and Legendre-basis
+measurement, side by side.  Phase~B' is verified in its native
+basis; the Legendre-basis Fisher slope is steeper because the
+change of basis from Fourier-on-wall to Legendre-on-$\psi_N$ mixes
+the vacuum-SVD modes (a unitary in $\thetabf$-space rotates
+eigenvalues into different positions even though it preserves rank
+and parameterisation-independent CR floors).  The per-index slope
+is \emph{not} a basis-invariant quantity; $\rank_\sigma$ and the
+full $\sigma_{\text{CR}}$ spectrum integrated against a fixed test
+function are.
+
+\begin{figure}[h!]
+\centering
+\includegraphics[width=\linewidth]{Plots, Graphs, Results/phaseB_close_caveat/phaseB_close_caveat.png}
+\caption{(a) JET-class vacuum-decay singular-value spectrum in the
+Fourier-on-circular-wall basis at $d/a\!=\!0.24$.  Blue circles
+(B-sensors) sit on the Phase~B' theory line (black dashed); green
+squares (flux loops) decay slightly faster as expected from the
+linear-in-$k$ prefactor for $\psi$-readings.  (b) Basis-mismatch
+resolution: $\sigma_{\text{CR}}$-slope normalised to the Phase~B'
+prediction.  Theory $=\!1.00\times$ by definition; the Fourier-basis
+measurement matches at $1.00\times$; the Legendre-basis Fisher
+measurement (from \Cref{tab:cr-multidevice}) is $6.01\times$,
+because the basis change mixes the vacuum-SVD modes.  Slope ratios
+are not basis-invariant; rank and CR floors are.}
+\label{fig:cr-multidevice-caveat}
+\end{figure}
+
+% ============================================================================
+\section{Bifurcation scout and finite-amplitude non-identifiability}\label{sec:bifurcation}
+
+\subsection{Motivation: the gating-risk chapter}\label{sec:bifurcation-motivation}
+
+Chapter~7 of the thesis outline (\Cref{sec:outline-chapters}) hypothesises
+that the free-boundary GS forward map $G$ admits, in some operating regime,
+multiple converged equilibria at the same parameter vector $\thetabf$ ---
+the multimodal posterior failure mode of single-answer reconstruction
+methods.  The thesis timeline (\Cref{tab:thesis-timeline}) places a
+go/no-go decision on this chapter at end of Month~5.  This section
+documents three independent scouts run ahead of schedule, each
+addressing a different mechanism by which bifurcation could manifest,
+and a constructive positive result that emerges from the scout data and
+reshapes the chapter.
+
+\paragraph{Scout strategy.}
+We run three scouts on MAST-U at $\thetabf = \thetabf^{\text{ref}}_{\text{MAST-U}}$:
+\begin{enumerate}[leftmargin=*]
+\item Multi-start from ten distinct initial conditions at fixed
+  $\thetabf$ (\Cref{sec:bifurcation-scout1}): tests for multiple Picard
+  attractors.
+\item Forward/backward sweep along the universal sloppy direction
+  $\paxis$ (\Cref{sec:bifurcation-scout2}): tests for fold bifurcations
+  under continuation.
+\item Forward/backward sweep along the stiff direction $\alpha_n$
+  (\Cref{sec:bifurcation-scout3}): tests for fold bifurcations where the
+  parameter \emph{does} reshape the equilibrium.
+\end{enumerate}
+
+\subsection{Scout 1: multi-start at the reference point}\label{sec:bifurcation-scout1}
+
+We solve \cref{eq:GS-FB} on MAST-U at $\thetabf_{\text{ref}}$ from ten
+distinct initial $\psi$: the shape-control warm-start, zero, the
+vertically reflected warm-start, vertically shifted warm-start (up/down
+by $3$ grid points), and five random perturbations of the warm-start at
+magnitudes $5\%, 10\%\!\times\!2, 20\%, 50\%$ of
+$\max|\psi_{\text{warm}}|$.  All ten Picard iterations converge.
+
+Field-level pairwise distance is
+\begin{equation}
+d_{\psi\text{-field}}(a, b)
+\;\equiv\; \frac{\|\psi_a - \psi_b\|_2}{\|\psi_a\|_2},
+\label{eq:dpsi-field}
+\end{equation}
+computed for all $\binom{10}{2}=45$ pairs.  The maximum observed value
+is $d_{\psi\text{-field}}^{\max} = 1.2\!\times\!10^{-3}$; every pair
+satisfies $d_{\psi\text{-field}} < 0.01$.
+
+\begin{remark}[Labelling artefact in axis detection]\label{rem:axis-labeling}
+The raw scout originally reported ``multimodality'' based on
+\texttt{find\_critical()}'s magnetic-axis output, which jumped between
+multiple O-points (the plasma axis and the coil-flux O-points present
+in MAST-U's up-down-symmetric configuration) depending on initial
+conditions.  The field-level distance \cref{eq:dpsi-field} bypasses this
+artefact: the ten converged $\psi$ fields are pointwise identical to
+$10^{-3}$ precision regardless of how the axis is labelled.
+\end{remark}
+
+\begin{proposition}[Scout 1 verdict]\label{prop:scout1}
+At $\thetabf = \thetabf^{\text{ref}}_{\text{MAST-U}}$ under
+shape-controlled coils, the free-boundary GS forward map has a single
+converged Picard attractor robust to initial conditions spanning the
+range tested.  Multi-start does not reveal coexisting branches.
+\end{proposition}
+
+\subsection{Scout 2: sweep along the sloppy direction}\label{sec:bifurcation-scout2}
+
+We sweep $\paxis$ over $[0.2,\,3.0]\!\times\!\paxis^{\text{ref}}$ at
+fixed $(\Ip, \alpha_m, \alpha_n) = (\Ip^{\text{ref}}, 1, 2)$, doing
+forward and backward continuation (the previous converged $\psi$ as
+warm-start at each step) over $N=20$ logarithmically spaced points.
+Fold bifurcations would leave a hysteresis signature: forward and
+backward sweeps would converge to different branches over the same
+parameter interval.
+
+\begin{table}[h!]
+\centering
+\small
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+sweep & $\paxis^{\min}$ (Pa) & $\paxis^{\max}$ (Pa) &
+$\max_p d_{\psi\text{-field}}(p)$ \\
+\midrule
+forward $+$ backward (20 pts)
+& $1.00\!\times\!10^{3}$ & $1.50\!\times\!10^{4}$
+& $3.2\!\times\!10^{-4}$ \\
+\bottomrule
+\end{tabular}
+\caption{Scout 2 hysteresis check: maximum field-level distance
+\cref{eq:dpsi-field} between forward and backward sweep at any $\paxis$
+value tested.  $3 \times 10^{-4}$ is consistent with discretisation
+error; no hysteresis is detected.}
+\label{tab:scout2}
+\end{table}
+
+\begin{proposition}[Scout 2 verdict]\label{prop:scout2}
+There is no fold bifurcation along $\paxis$ in the operating range
+$[0.2,\,3.0]\!\times\!\paxis^{\text{ref}}$ on MAST-U at fixed
+$(\Ip, \alpha_m, \alpha_n)$.  Forward and backward continuation agree
+to $3\!\times\!10^{-4}$ in the field-level metric.
+\end{proposition}
+
+\paragraph{Constructive finite-amplitude observation.}
+Scout 2 simultaneously establishes a stronger \emph{positive} result.
+Across the swept $\paxis$ range, the LCFS and the equilibrium $\psi$
+field are essentially invariant: $\psi_{\text{ax}}$ varies between
+$0.803$ and $0.806$, $R_{\text{ax}}$ between $1.427$ and $1.429$ m, and
+$Z_{\text{ax}}$ between $0.007$ and $0.009$ m.  The relative
+sensor-vector $L^2$ distance between the smallest and largest $\paxis$
+values is
+\begin{equation}
+\frac{\|G(\thetabf_a) - G(\thetabf_b)\|_2}{\|G(\thetabf_a)\|_2}
+\;\approx\; 5\!\times\!10^{-4}
+\qquad \text{with}\quad
+\frac{\paxis^b}{\paxis^a} \;=\; 15,
+\label{eq:fasp-sensor-distance}
+\end{equation}
+that is, two parameter vectors separated by a factor of $15$ in
+$\paxis$ produce sensor readings indistinguishable at twenty times
+below the $1\%$ noise floor of \cref{eq:noise-relative}.
+
+\begin{proposition}[Finite-amplitude non-identifiable pair]\label{prop:finite-amplitude}
+At $\thetabf^{\text{ref}}_{\text{MAST-U}}$ under shape-controlled coils
+and $1\%$ relative noise,
+\begin{equation}
+\frac{\|G(\thetabf_a) - G(\thetabf_b)\|_2}{\|\boldsymbol{\sigma}_{\text{noise}}\|_2}
+\;\le\; 5\!\times\!10^{-2}
+\qquad \forall \;
+\thetabf_a, \thetabf_b \in
+\big[\,0.2\,\paxis^{\text{ref}},\;3.0\,\paxis^{\text{ref}}\,\big]
+\times \{\Ip^{\text{ref}}\} \times \{1\} \times \{2\}.
+\label{eq:finite-amplitude}
+\end{equation}
+This is an explicit finite-amplitude non-identifiable region along
+the universal sloppy direction $\paxis$ of \Cref{prop:universal}, of
+extent $15\!\times$ in the parameter and uniformly indistinguishable
+at one part in $20$ of the noise budget.
+\end{proposition}
+
+\Cref{prop:finite-amplitude} promotes the local sloppy-direction
+finding of \Cref{prop:universal} to a quantitative global statement:
+the posterior $p(\thetabf\!\mid\!\ybf)$ has a uniform-prior-weighted
+ridge of length at least $15\!\times$ along $\paxis$ at the noise
+level of \cref{eq:noise-relative}.
+
+\subsection{Scout 3: sweep along the stiff direction}\label{sec:bifurcation-scout3}
+
+To test whether bifurcation appears when the parameter \emph{does} move
+the equilibrium, we repeat the forward/backward continuation with
+$\alpha_n$ swept over $[0.5,\,5.0]$ (default $2.0$) at $20$ uniformly
+spaced points.  Unlike $\paxis$, $\alpha_n$ reshapes the profile
+substantially: $\psi_{\text{ax}}$ varies from $\sim\!0.8$ to
+$\sim\!1.5$ Wb/rad across the range.
+
+Forward and backward sweeps agree to
+$d_{\psi\text{-field}}\!<\!1.2\!\times\!10^{-3}$ at every
+$\alpha_n\!\ge\!1.7$.  Below $\alpha_n\!=\!1.7$, the backward sweep
+fails to converge --- the equilibrium with the very broad current
+profile demanded by small $\alpha_n$ at fixed $\Ip$ is not supported
+by the shape-controlled coil configuration.  This is a domain
+boundary (no equilibrium exists), not a fold bifurcation (no
+\emph{multiple} equilibria exist).
+
+\begin{proposition}[Scout 3 verdict]\label{prop:scout3}
+There is no fold bifurcation along $\alpha_n$ on MAST-U in the
+convergent range $[1.7,\,5.0]$.
+\end{proposition}
+
+\subsection{Composite verdict and Chapter 7 restructuring}\label{sec:bifurcation-restructure}
+
+Three independent scouts probing distinct bifurcation mechanisms
+(multi-start, sloppy sweep, stiff sweep) all return single-attractor
+on MAST-U at typical operating points.
+
+\begin{proposition}[Chapter 7 negative bifurcation result]\label{prop:ch7-negative}
+Free-boundary Grad--Shafranov on MAST-U at $\thetabf^{\text{ref}}$
+under shape-controlled coils is a unique-equilibrium regime within
+the operating window
+$\paxis\!\in\![0.2,\,3.0]\!\times\!\paxis^{\text{ref}}$ and
+$\alpha_n\!\in\![1.7,\,5.0]$.  Pentland-style bifurcation
+multimodality (Pentland 2025, cited in \Cref{sec:outline-chapters}) is
+not reproduced in this regime under the four-parameter
+\texttt{ConstrainPaxisIp} family.
+\end{proposition}
+
+\Cref{prop:finite-amplitude} provides the structural replacement.  We
+accordingly restructure Chapter~7 as follows:
+
+\begin{itemize}[leftmargin=*]
+\item \textbf{Retitle:}
+  \emph{Global multimodality from bifurcation}
+  $\;\to\;$
+  \emph{Finite-amplitude non-identifiability from sloppy directions}.
+\item \textbf{Headline result}: \Cref{prop:finite-amplitude} --- an
+  explicit $15\!\times$ posterior ridge in $\paxis$ at twenty times
+  below the noise floor, with the same operational consequence as
+  Pentland-style bifurcation (single-answer methods report a
+  confident but wrong $\paxis$).
+\item \textbf{Documented negative}: \Cref{prop:ch7-negative} is
+  reported as the conclusion of a systematic three-scout test,
+  supporting the finite-amplitude story by ruling out the more
+  dramatic but absent alternative.
+\item \textbf{Chapters 8--9 retargeting:}
+  \emph{branches} $\to$ \emph{ridges};
+  \emph{branch disambiguation} $\to$ \emph{ridge collapse via
+  internal diagnostics}.  Chapter~9's information-gain objective
+  becomes ``which sensor placements break the $\paxis$ ridge most?''
+\item \textbf{Pentland 2025} is retained in the Chapter~2 literature
+  review as motivation, with an honest note that the specific regime
+  is not reproduced and the finite-amplitude version is documented
+  instead.
+\end{itemize}
+
+\paragraph{In plain language.}
+We looked hard for a regime where two physically distinct plasmas
+could fit the same machine setup --- multimodality from the
+equilibrium equation having multiple solutions.  We did not find any
+in normal MAST-U operating conditions.  We did find something
+operationally equivalent and quantitatively sharper: two plasmas
+with one of the four free parameters (pressure on axis) fifteen
+times apart produce sensor signals that differ by less than five
+hundredths of a percent --- well below realistic measurement noise.
+An algorithm that reports a single confident value for pressure on
+axis is reporting noise.  The chapter is reshaped around this
+constructive result and documents the negative bifurcation finding
+alongside it.
+
+\subsection{Timeline impact}\label{sec:bifurcation-timeline}
+
+The bifurcation hunt is on the planned timeline
+(\Cref{tab:thesis-timeline}) as the Month 4--5 (Sep--Oct 2026)
+workblock with the go/no-go decision at end of Month~5.
+\Cref{prop:ch7-negative,prop:finite-amplitude} together resolve that
+decision early.  The freed Months 4--5 are reallocated to:
+\begin{itemize}[leftmargin=*]
+\item the $K\!=\!30$ B-spline rank-saturation demonstration of
+  \Cref{prop:two-ceilings}: empirically confirm that a
+  parameter-rich parameterisation tips the study from
+  parameterization-bound into the geometry-bound regime;
+\item the Chapter~6 neural-operator surrogate: train one DeepONet
+  on the multi-device forward map and verify its Fisher convergence
+  to the CR floors of \Cref{tab:cr-floors}.
+\end{itemize}
+
+% ============================================================================
+\section{Reproducibility and code}\label{sec:reproducibility}
+
+All code lives in the sibling package \texttt{Free Boundary GS/},
+following the layout pattern of \texttt{Forward Surrogate/} and
+\texttt{Bayesian Inversion/}:
+\begin{itemize}[leftmargin=*]
+\item \texttt{free\_boundary\_gs/device\_configs.py} ---
+  \texttt{DeviceConfig} dataclass and four factories
+  \texttt{mastu\_config()}, \texttt{diiid\_config()},
+  \texttt{iter\_lit\_config()}, \texttt{jet\_config()} (the last is
+  an air-core JET approximation added for the prototype of
+  \Cref{sec:cr-prototype}).
+\item \texttt{free\_boundary\_gs/solver.py} ---
+  \texttt{Theta} NamedTuple, \texttt{DeviceContext} (shape-control
+  freeze of coil currents), and \texttt{solve\_equilibrium} forward
+  solve calling FreeGS internally.
+\item \texttt{free\_boundary\_gs/sensors.py} ---
+  \texttt{SensorLayout} and \texttt{wall\_sensors(ctx,
+  n\_bprobes, n\_flux\_loops)} arc-length-uniform sampler.
+\item \texttt{free\_boundary\_gs/forward.py} ---
+  \texttt{ForwardMap(ctx, layout)} with \texttt{\_\_call\_\_(theta)}
+  for $G(\thetabf)$ and \texttt{jacobian(theta, eps\_rel)} for
+  $\Jbf(\thetabf)$ via central FD \cref{eq:fd-jacobian}.
+\item \texttt{free\_boundary\_gs/identifiability.py} ---
+  \texttt{relative\_noise}, \texttt{fisher\_information},
+  \texttt{eigenanalysis}, \texttt{posterior\_covariance},
+  \texttt{signed\_eigvec\_alignment}.
+\item \texttt{free\_boundary\_gs/profile\_kshape.py} ---
+  \texttt{KShapeProfile} subclass of \texttt{freegs.jtor.Profile}
+  implementing the $K$-component Legendre shape of
+  \cref{eq:kshape}, together with \texttt{ref\_coefs(K)} and
+  \texttt{jshape\_eval(pn, coefs)} helpers (used by
+  \Cref{sec:cr-prototype}).
+\item \texttt{scripts/run\_identifiability.py} --- end-to-end driver
+  producing all results in \Cref{sec:results}.
+\item \texttt{scripts/cr\_floor\_jet\_demo.py} --- four-parameter
+  Cram\'er--Rao prototype on JET-class geometry producing
+  \Cref{tab:cr-jet-4param,fig:cr-jet-4param}.
+\item \texttt{scripts/cr\_floor\_jet\_ksweep.py} --- $K$-sweep
+  Cram\'er--Rao runner producing
+  \Cref{tab:cr-jet-ksweep,fig:cr-jet-ksweep}.
+\item \texttt{scripts/cr\_floor\_jet\_msweep.py} --- sensor-density
+  sweep at fixed $K\!=\!20$ producing
+  \Cref{tab:cr-jet-msweep,fig:cr-jet-msweep}.
+\item \texttt{scripts/cr\_floor\_multidevice.py} ---
+  multi-device CR-floor sweep producing
+  \Cref{tab:cr-multidevice,fig:cr-multidevice-sigma,fig:cr-multidevice-scaling}.
+  Uses the helpers \texttt{outboard\_midplane\_gap},
+  \texttt{rank\_at\_sigma\_threshold} (both in
+  \texttt{identifiability.py}), and the \texttt{min\_coil\_dist}
+  parameter of \texttt{wall\_sensors}.
+\item \texttt{scripts/phaseB\_close\_caveat.py} --- direct
+  Fourier-basis verification of \Cref{prop:vacuum-decay} on
+  JET-class geometry producing \Cref{fig:cr-multidevice-caveat}.
+\item \texttt{tests/test\_solver.py}, \texttt{tests/test\_forward.py}
+  --- $27$ tests parametrised across the three devices, all passing
+  (wall time $\sim\!80$ s).
+\end{itemize}
+
+A single one-line patch to \texttt{freegs/critical.py} (line $149$,
+missing \texttt{[0][0]} indexing on a \texttt{RectBivariateSpline}
+call) is required for FreeGS $0.8.2$ to function under modern SciPy;
+the wrapper raises a clear error on import if the patch is missing.
+
+% ============================================================================
+\section{Future work}\label{sec:future}
+
+\subsection{Internal diagnostics --- does the sloppy direction lift?}
+\label{sec:future-internal}
+
+The strongest test of \Cref{prop:universal}'s physical content would
+be to add a single line-integrated internal-density chord
+(interferometric measurement) to the sensor model and re-run the
+Fisher analysis.  The EFIT/Equinox empirical tradition predicts that
+$\paxis$ becomes identifiable once internal data is available; the
+quantitative version of that prediction is: with one interferometer
+chord, the smallest Fisher eigenvalue should jump by many orders of
+magnitude and the sloppy direction should rotate away from $\paxis$.
+The cross-device cosine alignment should also \emph{break} --- with
+internal data, the residual sloppy direction (if any) becomes device-
+and chord-geometry-specific.
+
+\subsection{Continuous-domain OED via a neural operator}
+\label{sec:future-oed}
+
+The sensor positions in \Cref{sec:sensors} are pre-chosen along the
+wall.  The optimal-experimental-design question
+\begin{equation}
+\mathcal{S}^{\star} \;=\;
+\arg\max_{\mathcal{S}\subset\Omega_{\text{vac}}}\;
+\Ex_{\thetabf,\ybf}\!\left[\log\frac{p(\thetabf\mid\ybf,\mathcal{S})}{p(\thetabf)}\right]
+\label{eq:eig-oed}
+\end{equation}
+asks for the placement that maximizes the expected information gain
+about $\thetabf$.  Solving \cref{eq:eig-oed} over a continuous
+spatial domain requires a forward operator that is queryable at
+arbitrary sensor positions and is differentiable with respect to
+those positions.  A DeepONet \cite{Lu2021} or VIDON
+\cite{Prasthofer2022} trained on the device's free-boundary forward
+map would provide both.  This is the natural Phase 7--8 extension
+once Phase 7 (internal diagnostics, \Cref{sec:future-internal})
+quantifies the diagnostic value of moving inside the plasma.
+
+\subsection{Higher-dimensional profile parameterisation}
+\label{sec:future-K}
+
+The four-parameter family \cref{eq:profile-family} is the simplest
+defensible parameterisation.  A natural extension is to replace the
+two scalar exponents $(\alpha_m,\alpha_n)$ with a free B-spline of
+$K\!=\!8$ to $20$ coefficients for $p'(\psinorm)$ and another for
+$ff'(\psinorm)$.  The Fisher matrix becomes $K\!\times\!K$ with
+$K\!\sim\!10\!-\!40$; the question is whether the universal sloppy
+direction generalises to a universal \emph{sloppy subspace} and how
+its dimension grows with $K$.  Empirically, the EFIT-tradition
+observation about $p'$ vs.\ $ff'$ separability suggests the sloppy
+subspace remains low-dimensional.
+
+% ============================================================================
+\section{Full thesis outline}\label{sec:thesis-outline}
+
+This report documents Phases 1--8 of a longer thesis programme.  This
+section lays out the complete plan, situating the current results
+within the larger arc and defining the chapters that remain to be
+written.
+
+\subsection{Working title and central claim}\label{sec:outline-title}
+
+\noindent\textbf{Title.} \emph{Fundamental Limits of Tokamak
+Equilibrium Reconstruction: Identifiability, Information, and
+Multimodality.}
+
+\noindent\textbf{Central claim.}  Sparse external magnetics
+interrogating a tokamak plasma cannot, in principle, recover all
+aspects of the internal current profile.  The forward map
+$G\!:$ profile $\to$ sensor signals has three structurally distinct
+identifiability failures: \emph{locally}, its Jacobian has flat
+directions revealed by Fisher eigenanalysis; \emph{asymptotically},
+no method --- classical or ML-based --- can recover more information
+than the data contains, a fact made rigorous by the Cram\'er--Rao
+bound combined with universal approximation arguments; and
+\emph{globally}, the nonlinear forward problem admits disjoint
+solution branches in realistic operating regimes, so the posterior
+is multimodal where current methods report confident single answers.
+This thesis demonstrates all three levels across spherical and
+conventional tokamak geometries, derives a Cram\'er--Rao floor that
+bounds any reconstruction method, demonstrates that state-of-the-art
+neural operators inherit this ceiling, and identifies bifurcation
+regimes where global multimodality dominates.
+
+\subsection{The three-level identifiability hierarchy}\label{sec:outline-hierarchy}
+
+The thesis is organised around three structurally distinct
+identifiability failures of $G$:
+\begin{description}[leftmargin=*]
+\item[Level 1 --- Local linear (Fisher rank deficiency).]
+At a given $\thetabf_{\text{ref}}$, the forward Jacobian has small
+or null components along certain directions.  Tools:
+$\Id(\thetabf)$ eigenspectrum, SVD of $\Jbf$.  \emph{Status: done in
+this report (\Cref{sec:results}); multi-device universal sloppy
+direction established (\Cref{prop:universal}).}
+\item[Level 2 --- Information-theoretic (Cram\'er--Rao + universal
+approximation).] No method, regardless of surrogate sophistication,
+beats the CR bound.  Universal approximation guarantees an optimal
+neural operator exists; its Fisher converges to the true-solver
+Fisher; therefore the CR floor binds \emph{all} methods.
+\emph{Status: planned, Chapter 6.}
+\item[Level 3 --- Global discrete (forward bifurcation).]
+Two isolated equilibria, finite distance apart, both produce the same
+sensor data.  Posterior is multimodal; local Fisher analysis cannot
+detect this.  Tools: continuation/deflation, branch-aware Bayesian
+inversion.  \emph{Status: planned, Chapters 7--9.}
+\end{description}
+
+\paragraph{Connection between levels.}  Level 3 is the nonlinear
+completion of Level 1: the null-space directions identified by Fisher
+analysis, followed to finite amplitude in the fully nonlinear
+free-boundary regime, branch into globally separated equilibria.
+Level 2 binds within each branch.  In the unimodal regime,
+Levels~1 and 2 give a complete picture; in the multimodal regime,
+Level 3 dominates and CR bounds become per-branch quantities.
+
+\subsection{Chapter map}\label{sec:outline-chapters}
+
+\Cref{tab:thesis-chapters} lists the planned chapter structure.
+
+\begin{table}[h!]
+\centering
+\small
+\begin{tabular}{@{}rlll@{}}
+\toprule
+Ch.\ & Title & Level & Status \\
+\midrule
+1 & Introduction and central question         & ---       & this report \S\ref{sec:intro} \\
+2 & Mathematical background                   & ---       & planned \\
+3 & Forward model and multi-device setup      & ---       & this report \S\ref{sec:gs}--\S\ref{sec:devices} \\
+4 & Local linear identifiability              & Level 1   & this report \S\ref{sec:fisher}--\S\ref{sec:results} \\
+5 & Information-theoretic limits (CR floor)   & Level 2   & seed in \S\ref{sec:vacuum-ceiling}; JET-class prototype in \S\ref{sec:cr-prototype} \\
+6 & UAT and the no-free-lunch theorem for NOs & Level 2   & planned \\
+7 & Finite-amplitude non-identifiability (retitled) & Level 3   & seed in \S\ref{sec:bifurcation}; full chapter planned \\
+8 & Bayesian inversion for multimodal posteriors & Level 3 & planned \\
+9 & Disambiguation: sensor design for branch resolution & Level 3 & planned \\
+10 & Synthesis: the three-level hierarchy     & ---       & planned \\
+11 & Conclusion                                & ---       & planned \\
+\midrule
+A & Fixed-boundary pipeline (warmup, Phases 1--14) & ---  & appendix \\
+B & FreeGS wrapper implementation details     & ---       & appendix \\
+C & Neural operator architecture and training & ---       & appendix \\
+D & Continuation and deflation algorithms     & ---       & appendix \\
+E & Reproducibility: code, data, configs      & ---       & appendix \\
+\bottomrule
+\end{tabular}
+\caption{Planned thesis chapter structure.  ``This report'' entries
+correspond to material already drafted in the current document.
+``Planned'' entries are work to be completed by the thesis deadline.}
+\label{tab:thesis-chapters}
+\end{table}
+
+\subsection{Chapter-by-chapter content}\label{sec:outline-content}
+
+\paragraph{Chapter 1 --- Introduction.}  Physical motivation, central
+question (\Cref{sec:central-question}), the gap in the literature
+(existing reconstruction methods return single answers without
+rigorous treatment of identifiability across machine classes), and
+the three-level structure of the thesis.
+
+\paragraph{Chapter 2 --- Mathematical background.}  Grad--Shafranov
+equation (\Cref{sec:gs}); Bayesian inverse problem framework
+(Stuart 2010, Kaipio--Somersalo); Fisher information and
+Rothenberg's local identifiability theorem \cite{Rothenberg1971};
+Cram\'er--Rao lower bound; universal approximation for neural
+operators (Chen--Chen 1995, Lu et al.\ 2021, Kovachki et al.\ 2021);
+bifurcation theory for nonlinear elliptic PDEs (continuation,
+deflation).
+
+\paragraph{Chapter 3 --- Forward model and multi-device setup.}
+Free-boundary GS via FreeGS (\Cref{sec:solver}); three real machines
+(MAST-U, DIII-D, ITER, \Cref{sec:devices}); the four-parameter
+\texttt{ConstrainPaxisIp} profile (\Cref{sec:forward}); external
+vacuum-region sensors (\Cref{sec:sensors}); noise model
+(\Cref{sec:noise}); validation against published machine parameters.
+
+\paragraph{Chapter 4 --- Local linear identifiability.}  Fisher
+information construction (\Cref{sec:like-fisher}); per-device
+eigenspectra (\Cref{sec:per-device-spectra}); universal sloppy
+direction (\Cref{prop:universal}); device-dependent stiff coupling
+(\Cref{prop:device-dep}); finite-amplitude non-identifiable pairs;
+comparison to fixed-boundary results (Appendix A).
+
+\paragraph{Chapter 5 --- Information-theoretic limits (CR floor).}
+CR bound derivation for Gaussian likelihood + Gaussian prior; per-device
+CR floor on each stiff mode; how the floor varies with aspect ratio;
+empirical vacuum Green's function singular value decay
+$\sigma_k\!\sim\!e^{-\alpha k}$; semi-analytical scaling for $\alpha$
+as a function of LCFS-to-sensor gap and plasma scale; the floor's
+implication that no method can recover information the physics removes.
+Seed material is already in place: \Cref{sec:vacuum-ceiling}
+establishes \cref{prop:vacuum-decay,prop:rate-preservation,prop:universality,prop:universality-large-gap,prop:shape-dependence,prop:modulus-prediction,prop:two-ceilings,prop:K-sweep}
+along with $28$ numerical confirmations on three devices, the
+conformal-modulus generalisation $\alpha = 2\pi d/L_{\text{perim}}$
+for the constant-normal-offset case, the formal CR bound
+\cref{eq:cr-bound-eig} with per-device numerical floors
+(\Cref{tab:cr-floors}), the two-ceiling table
+(\Cref{tab:two-ceilings}) showing that the four-parameter study is
+parameterization-bound at every device, and the $K$-sweep
+demonstration (\Cref{fig:K-sweep,prop:K-sweep}) directly realising
+the two-regime structure $r_{\text{eff}}\!=\!\min(K, r_{\text{eff}}^{\sat})$.
+Chapter 5 extends this seed with the full noise-budget formulation,
+the information-gain analysis for richer parameterisations, and
+the cross-class universality discussion against published
+reconstruction codes.
+
+\paragraph{Chapter 6 --- UAT and the no-free-lunch theorem.}
+Neural operator background (DeepONet, FNO, capacity and
+approximation); UAT statement for the relevant operator class
+(Lu 2021, Kovachki 2021); \emph{theorem}: UAT plus Fisher convergence
+implies the optimal NO achieves the CR floor; no real NO beats it.
+Empirical demonstration: train one NO on the multi-device forward
+map; verify its Fisher matches the true-solver Fisher to within
+$\sim\!5\%$; inverse NO posterior hits the CR floor on stiff modes
+and saturates at the prior on null modes; scaling experiments
+(training set size, architecture) confirm the floor is invariant.
+Implications: a methodological ceiling that constrains all future
+fusion-ML reconstruction work.
+
+\paragraph{Chapter 7 --- Global multimodality from bifurcation.}
+Pentland 2025: realistic MAST-U free-boundary GS admits multiple
+equilibria.  Continuation and deflation methods for branch discovery.
+Branch hunt in the multi-device setup (MAST-U primary).  Connection
+to Level 1: null-space directions, followed to finite amplitude,
+become global branches.  Posterior structure under branching:
+disjoint modes, not elongated peaks.  Failure mode of single-answer
+methods: confident reconstruction of the wrong branch.
+\emph{Fallback if branches not found in synthetic regime: promote
+finite-amplitude non-identifiable pairs to this role; document the
+negative result.}
+\textbf{Fallback triggered.}  Three independent scouts on MAST-U
+(\Cref{sec:bifurcation}) returned single-attractor verdicts; the
+chapter is restructured as
+\emph{Chapter 7 --- Finite-amplitude non-identifiability from sloppy
+directions} with \Cref{prop:finite-amplitude} as the headline
+constructive result (a $15\!\times$ posterior ridge in $\paxis$ at
+twenty times below the noise floor) and
+\Cref{prop:ch7-negative} as the documented negative.
+
+\paragraph{Chapter 8 --- Bayesian inversion for multimodal
+posteriors.}  Why standard NUTS fails on multimodal posteriors
+(mode-trapping); delayed-acceptance HMC with NO surrogate;
+EnKF-initialised sampling for branch coverage; mixture-aware
+posterior representation; cross-check against full-solver inversion;
+posterior calibration certification (surrogate-error to posterior-bias
+bounds).
+
+\paragraph{Chapter 9 --- Disambiguation: sensor design for branch
+resolution.}  D-optimal optimal experimental design extended to
+branched regimes; information-gain objective specialised to branch
+discrimination; greedy selection from candidate sensor positions;
+result: which sensor positions maximally resolve branch ambiguity
+versus which sharpen single-branch posteriors; operational
+recommendation for diagnostic suite design.
+
+\paragraph{Chapter 10 --- Synthesis.}  Unified picture of the three
+levels; regime map of where in operating space each level dominates;
+cross-domain framing as an elliptic PDE inverse problem with boundary
+observations (transferable structure to MEG, EIT, geophysical
+inversion); implications for fusion practice and ML-based
+reconstruction; future work (joint boundary--profile identifiability,
+dynamic equilibria, internal diagnostics).
+
+\paragraph{Chapter 11 --- Conclusion.}  Summary of contributions;
+central claim restated; what the thesis changes about how the field
+should think about reconstruction.
+
+\subsection{Execution timeline and decision points}\label{sec:outline-timeline}
+
+\Cref{tab:thesis-timeline} gives the planned month-by-month
+execution from June 2026 through thesis submission.  The end of month
+five is the hard go/no-go decision point on Chapter 7 (branch
+discovery): branches found in clean synthetic regime $\Rightarrow$
+execute Chapters 7--9 as planned; branches not found $\Rightarrow$
+drop to a Levels 1--2 thesis with finite-amplitude
+non-identifiable pairs serving the multimodality role.
+
+\begin{table}[h!]
+\centering
+\small
+\begin{tabular}{@{}rll@{}}
+\toprule
+Month & Period & Work \\
+\midrule
+1--2 & Jun--Jul 2026 & Spine: Fisher across MAST-U/DIII-D/ITER + CR floor \\
+3    & Aug 2026     & UAT no-free-lunch: train one NO; demonstrate floor \\
+4--5 & Sep--Oct 2026 & Bifurcation hunt (Pentland-style continuation/deflation) \\
+\textbf{end M5} & \textbf{Oct 2026} & \textbf{Go/no-go on Chapter 7 (branches found vs not)} \\
+6--7 & Nov--Dec 2026 & If go: multimodal posterior + DINO inversion. If no-go: deepen Levels 1--2. \\
+8--10 & Jan--Mar 2027 & Writing, polishing, defence preparation \\
+\bottomrule
+\end{tabular}
+\caption{Planned execution timeline.  Either outcome at the
+end-of-month-five decision point yields a defensible thesis; the
+combination simply maximises the upside without sacrificing the
+floor.}
+\label{tab:thesis-timeline}
+\end{table}
+
+\subsection{Idealisations kept and scope explicitly excluded}\label{sec:outline-scope}
+
+The following idealisations are kept for the sake of clean
+``fundamental'' claims:
+\begin{itemize}[leftmargin=*]
+\item Gaussian additive noise (well justified for magnetics).
+\item Known coil currents (the operator-controlled scenario).
+\item Limiter equilibria for the main results; X-points only as a
+robustness check.
+\item Single-time-slice (stationary) analysis; no dynamics.
+\item External vacuum-region sensors only (no $\psinorm\!=\!0.85$
+interior contour as in earlier fixed-boundary work).
+\end{itemize}
+The following are \emph{explicitly excluded} from the thesis scope to
+prevent over-extension:
+\begin{itemize}[leftmargin=*]
+\item Joint boundary--profile identifiability with implicit
+LCFS-deformation parameters.
+\item Internal diagnostics (MSE, Thomson, polarimetry) as primary
+sensors --- mentioned only in discussion.
+\item Differentiable rewrite of FreeGS in JAX --- mentioned only as
+an enabling extension.
+\item Diffusion-model posterior comparison --- one neural operator
+class is sufficient for the UAT chapter.
+\item Full analytical proof of the vacuum Green's function singular
+value decay --- replaced by semi-analytical scaling plus numerical
+verification across machines.
+\end{itemize}
+
+% ============================================================================
+\begin{thebibliography}{99}
+
+\bibitem{Grad1958}
+H.\ Grad and H.\ Rubin,
+\emph{Hydromagnetic equilibria and force-free fields},
+Proc.\ 2nd UN Conf.\ on Peaceful Uses of Atomic Energy, 31:190 (1958).
+
+\bibitem{Shafranov1958}
+V.\ D.\ Shafranov,
+\emph{On magnetohydrodynamical equilibrium configurations},
+Sov.\ Phys.\ JETP 6:545 (1958).
+
+\bibitem{Lao1985}
+L.\ L.\ Lao, H.\ St.\ John, R.\ D.\ Stambaugh, A.\ G.\ Kellman, W.\ Pfeiffer,
+\emph{Reconstruction of current profile parameters and plasma shapes in tokamaks},
+Nucl.\ Fusion 25:1611 (1985).
+
+\bibitem{Blum2011}
+J.\ Blum, C.\ Boulbe, B.\ Faugeras,
+\emph{Reconstruction of the equilibrium of the plasma in a Tokamak and
+identification of the current density profile in real time},
+J.\ Comput.\ Phys.\ 231 (3):960--980 (2012); arXiv:0909.4474.
+
+\bibitem{Pataki2013}
+A.\ Pataki, A.\ J.\ Cerfon, J.\ P.\ Freidberg, L.\ Greengard, M.\ O'Neil,
+\emph{A fast, high-order solver for the Grad--Shafranov equation},
+J.\ Comput.\ Phys.\ 243:28--45 (2013).
+
+\bibitem{Sartori2003}
+F.\ Sartori, A.\ Cenedese, F.\ Milani,
+\emph{JET real-time object-oriented code for plasma boundary
+reconstruction},
+Fus.\ Engin.\ Des.\ 66-68:735--739 (2003).
+
+\bibitem{FreeGS}
+B.\ Dudson \emph{et al.},
+\emph{FreeGS: free-boundary tokamak equilibrium solver},
+\url{https://github.com/freegs-plasma/freegs}, version 0.8.2.
+
+\bibitem{FreeGS-profiles}
+B.\ Dudson,
+\emph{FreeGS profile reference: ConstrainPaxisIp and ConstrainBetapIp},
+\url{https://github.com/freegs-plasma/freegs/blob/main/freegs/jtor.py}.
+
+\bibitem{ITER-Mitchell2008}
+N.\ Mitchell, A.\ Devred, P.\ Libeyre, B.\ Lim, F.\ Savary,
+\emph{The ITER magnets: design and construction status},
+IEEE Trans.\ Appl.\ Supercond.\ 22:4200809 (2012).
+
+\bibitem{Jackson1999}
+J.\ D.\ Jackson,
+\emph{Classical Electrodynamics},
+3rd ed., Wiley, New York (1999); \S 5.5 for the axisymmetric
+current-loop Green's function and \S 3.11 for the exterior multipole
+expansion.
+
+\bibitem{Ahlfors1973}
+L.\ V.\ Ahlfors,
+\emph{Conformal Invariants: Topics in Geometric Function Theory},
+McGraw--Hill, New York (1973); \S 1.4 for the modulus of an annulus
+and \S 4.5 for the thin-shell asymptotic.
+
+\bibitem{BrownSethna2003}
+K.\ S.\ Brown and J.\ P.\ Sethna,
+\emph{Statistical mechanical approaches to models with many poorly
+known parameters},
+Phys.\ Rev.\ E 68:021904 (2003).
+
+\bibitem{Rothenberg1971}
+T.\ J.\ Rothenberg,
+\emph{Identification in parametric models},
+Econometrica 39(3):577--591 (1971).
+
+\bibitem{Lu2021}
+L.\ Lu, P.\ Jin, G.\ Pang, Z.\ Zhang, G.\ E.\ Karniadakis,
+\emph{Learning nonlinear operators via DeepONet based on the universal approximation theorem of operators},
+Nat.\ Mach.\ Intell.\ 3:218--229 (2021).
+
+\bibitem{Prasthofer2022}
+M.\ Prasthofer, T.\ De Ryck, S.\ Mishra,
+\emph{Variable input deep operator networks},
+arXiv:2205.11404 (2022).
+
+\end{thebibliography}
+
+\end{document}

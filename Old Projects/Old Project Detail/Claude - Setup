@@ -1,0 +1,43 @@
+
+
+  - Sonnet is ~5x cheaper than Opus
+  - at the end of seeions : Update CLAUDE.md
+
+
+  ┌───────────────────────────────────────┬────────┬───────────────────┐
+  │                 Task                  │ Model  │     Thinking      │
+  ├───────────────────────────────────────┼────────┼───────────────────┤
+  │ Reading papers, extracting notes      │ Sonnet │ default           │
+  ├───────────────────────────────────────┼────────┼───────────────────┤
+  │ Writing boilerplate code, tests       │ Sonnet │ default           │
+  ├───────────────────────────────────────┼────────┼───────────────────┤
+  │ Plotting, formatting, file management │ Sonnet │ default           │
+  ├───────────────────────────────────────┼────────┼───────────────────┤
+  │ Algorithm design, API planning        │ Opus   │ /think hard       │
+  ├───────────────────────────────────────┼────────┼───────────────────┤
+  │ Debugging solver numerics             │ Opus   │ /think ultrathink │
+  ├───────────────────────────────────────┼────────┼───────────────────┤
+  │ Bayesian inversion architecture       │ Opus   │ /think ultrathink │
+  ├───────────────────────────────────────┼────────┼───────────────────┤
+  │ Identifiability analysis math         │ Opus   │ /think ultrathink │
+  ├───────────────────────────────────────┼────────┼───────────────────┤
+  │ Complex multi-file refactors          │ Opus   │ /think hard       │
+  └───────────────────────────────────────┴────────┴───────────────────┘
+
+
+  - /think — enables extended thinking
+  - /think hard — more thinking budget
+  - /think ultrathink — maximum thinking budget
+
+ /memory           │ View/edit persistent memory 
+
+
+
+
+
+
+
+
+
+
+

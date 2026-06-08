@@ -1,0 +1,107 @@
+{
+  "timestamp_iso": "2026-05-27T21:01:20+0530",
+  "geometry": "ITER-class D-shape (R0=6.2, a=2.0, \u03ba=1.7, \u03b4=0.33)",
+  "part_A_sbc": {
+    "K": 5,
+    "m": 32,
+    "sigma_median": 0.007004192881126112,
+    "grid": "48x48",
+    "surrogate": "PCE (Phase 9 K=5)",
+    "N_sims": 200,
+    "n_valid": 200,
+    "n_warmup": 300,
+    "n_samples": 500,
+    "L_thin": 100,
+    "n_bins": 20,
+    "chi2": [
+      17.799999999999997,
+      19.8,
+      11.0,
+      17.2,
+      24.200000000000003
+    ],
+    "p_values": [
+      0.5358328336445013,
+      0.4067020555796013,
+      0.9238384459825879,
+      0.5763202922092918,
+      0.18859215342221283
+    ],
+    "params_failing_uniformity_p_0p05": 0,
+    "wall_time_s": 2626.88460329175,
+    "notes": "SBC tests whether NUTS samples correctly from the posterior UNDER THE PCE SURROGATE.  It does NOT test PCE-vs-true-GS fidelity \u2014 that was Phase 9."
+  },
+  "part_B_oed_crosscheck": {
+    "K": 10,
+    "grid": "96x96",
+    "solver": "true GS via scipy.optimize.L-BFGS-B (no surrogate)",
+    "r_effective": 4,
+    "baseline_rank": 4,
+    "optimized_rank": 4,
+    "narrowing_empirical": [
+      0.8871817656553549,
+      2.0998887437725116,
+      1.7739413448852408,
+      1.865414960908845,
+      1.0564951886831402,
+      1.0115114242186014,
+      0.9935972199072975,
+      0.9986438032994517,
+      0.9997575720056832,
+      0.9999767553827996
+    ],
+    "narrowing_predicted": [
+      0.9494092129737258,
+      4.820593635837047,
+      6.840434557088055,
+      6.9029346019325235,
+      9.811676877623526,
+      12.888255857691536,
+      21.010790700591237,
+      18.47347849685399,
+      34.86597303699123,
+      355.70154691428024
+    ],
+    "empirical_over_predicted_stiff": [
+      0.9344566637146241,
+      0.4356079152081209,
+      0.25933167404504787,
+      0.2702350621120776
+    ],
+    "lambda_baseline": [
+      7.528110418893458e-08,
+      3.3367810375409424e-09,
+      1.1681304857282417e-09,
+      7.733564436937538e-11,
+      2.908114514047108e-12,
+      2.909875892786272e-13,
+      5.863004290251404e-14,
+      1.5590771877471042e-15,
+      9.428149060176975e-17,
+      3.5776332286713995e-19
+    ],
+    "lambda_optimized_proj": [
+      6.785672011643634e-08,
+      7.75405281806926e-08,
+      5.465863010682732e-08,
+      3.685082595205495e-09,
+      2.7996128531595623e-10,
+      4.833511595509536e-11,
+      2.5882427434866833e-11,
+      5.320653485359815e-13,
+      1.1461198125723726e-13,
+      4.5265500150208565e-14
+    ],
+    "wall_time_s": 49.89462408423424,
+    "notes": "Compares (i) the Cram\u00e9r-Rao prediction sqrt(lambda_k_opt/lambda_k_base) against (ii) the actual posterior narrowing sigma_base/sigma_opt at K=10, sigma_med, on the same theta_true.  Both posteriors are projected onto the BASELINE Fisher eigenvectors (at theta_MAP_baseline) for a per-direction comparison."
+  },
+  "figures_dir": "/Users/subashsivakumar22/Desktop/Thesis/Thesis Code/Plots, Graphs, Results/phase14_20260527_201533",
+  "npz_path": "/Users/subashsivakumar22/Desktop/Thesis/Thesis Code/Bayesian Inversion/artifacts/phase14_run_20260527_201533_data.npz",
+  "package_versions": {
+    "numpy": "2.4.0",
+    "scipy": "1.16.3",
+    "jax": "0.10.1",
+    "blackjax": "1.5",
+    "matplotlib": "3.10.8"
+  }
+}

@@ -1,0 +1,208 @@
+{
+  "timestamp_iso": "2026-05-27T18:05:24+0530",
+  "geometry": "ITER-class D-shape (R0=6.2, a=2.0, \u03ba=1.7, \u03b4=0.33)",
+  "grid": "96x96",
+  "K": 10,
+  "psinorm": 0.85,
+  "r_effective": 4,
+  "baseline_rank": 3,
+  "baseline_condition": 268857426647.7685,
+  "n_candidates": 360,
+  "information_map": {
+    "stiff_total_max": 1.0010345883999398e-07,
+    "stiff_total_median": 2.3932707904938748e-09,
+    "null_total_max": 2.692063995688715e-10,
+    "null_total_median": 6.92490012820872e-14,
+    "stiff_over_null_max_ratio": 371.84650513623603,
+    "wall_time_s": 0.20473158359527588
+  },
+  "greedy_log_det": {
+    "8": {
+      "final_log_det": -221.05353419546526,
+      "selected_indices": [
+        141,
+        204,
+        112,
+        275,
+        114,
+        142,
+        311,
+        111
+      ],
+      "selected_type_counts": {
+        "BR": 3,
+        "BZ": 3,
+        "flux": 2
+      },
+      "rank_of_optimized_layout": 3
+    },
+    "16": {
+      "final_log_det": -219.04172990793313,
+      "selected_indices": [
+        141,
+        204,
+        112,
+        275,
+        114,
+        142,
+        311,
+        111,
+        310,
+        203,
+        115,
+        205,
+        276,
+        143,
+        110,
+        274
+      ],
+      "selected_type_counts": {
+        "BR": 5,
+        "BZ": 6,
+        "flux": 5
+      },
+      "rank_of_optimized_layout": 4
+    },
+    "32": {
+      "final_log_det": -217.07271703594247,
+      "selected_indices": [
+        141,
+        204,
+        112,
+        275,
+        114,
+        142,
+        311,
+        111,
+        310,
+        203,
+        115,
+        205,
+        276,
+        143,
+        110,
+        274,
+        207,
+        116,
+        312,
+        102,
+        139,
+        273,
+        138,
+        109,
+        4,
+        326,
+        208,
+        117,
+        268,
+        3,
+        206,
+        319
+      ],
+      "selected_type_counts": {
+        "BR": 11,
+        "BZ": 11,
+        "flux": 10
+      },
+      "rank_of_optimized_layout": 4
+    }
+  },
+  "greedy_min_eig_m32": {
+    "final_min_eig": 1.1738791203067678e-11,
+    "selected_indices": [
+      112,
+      103,
+      56,
+      104,
+      50,
+      305,
+      49,
+      141,
+      3,
+      2,
+      57,
+      39,
+      55,
+      66,
+      51,
+      40,
+      0,
+      52,
+      67,
+      54,
+      204,
+      107,
+      119,
+      53,
+      48,
+      106,
+      65,
+      58,
+      41,
+      118,
+      38,
+      108
+    ],
+    "overlap_with_log_det_m32": 4,
+    "selected_type_counts": {
+      "BR": 29,
+      "BZ": 2,
+      "flux": 1
+    }
+  },
+  "comparison_m32": {
+    "ranks": {
+      "baseline": 3,
+      "optimized": 4
+    },
+    "eigenvalues_baseline": [
+      8.008814263600086e-08,
+      3.6620715997501146e-09,
+      1.2138886540096174e-09,
+      7.761214267240231e-11,
+      3.1390369072080447e-12,
+      3.475389850833091e-13,
+      5.982416326682436e-14,
+      1.4168500157022238e-15,
+      7.788866531758358e-17,
+      2.978833191798892e-19
+    ],
+    "eigenvalues_optimized": [
+      1.3100080988647392e-07,
+      7.207456273658655e-08,
+      8.71704875187651e-09,
+      4.11358291315855e-10,
+      7.938224665737019e-12,
+      6.779204871714304e-14,
+      2.94742866229594e-14,
+      1.0784165684629798e-15,
+      6.686252206599827e-18,
+      2.1051641124906585e-20
+    ],
+    "per_mode_improvement": [
+      1.6357079284741336,
+      19.681363614382807,
+      7.181094182800926,
+      5.300179548607253,
+      2.5288726766827083,
+      0.1950631486735006,
+      0.49268197018485405,
+      0.7611367163153762,
+      0.0858437126806227,
+      0.07067076190390399
+    ],
+    "stiff_condition": {
+      "baseline": 1031.9022240379272,
+      "optimized": 318.45914535338005
+    },
+    "stiff_condition_reduction": 3.24029703368346
+  },
+  "figures_dir": "/Users/subashsivakumar22/Desktop/Thesis/Thesis Code/Plots, Graphs, Results/phase13_20260527_180521",
+  "npz_path": "/Users/subashsivakumar22/Desktop/Thesis/Thesis Code/Bayesian Inversion/artifacts/phase13_run_20260527_180521_data.npz",
+  "package_versions": {
+    "numpy": "2.4.0",
+    "scipy": "1.16.3",
+    "matplotlib": "3.10.8"
+  },
+  "notes": "Phase 13: OED via greedy D-optimal sensor selection on a 360-candidate grid (120 positions \u00d7 BR/BZ/flux) on the psi_bar=0.85 contour.  FD through the true GS solver throughout (no surrogate).  The Fisher rank ceiling r=4 from Phases 11/12 is preserved by every optimized layout (cross-check passes).  Greedy is near-optimal for log-det (submodular)."
+}

@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+
+# Package build / install
+*.egg-info/
+dist/
+build/
+*.egg
+
+# Pytest
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Generated outputs (figures, datasets)
+*.png
+*.pdf
+data/
+*.npz
+*.h5
+*.hdf5
+
+# Environment
+.env
+.venv/
+env/
+
+# macOS
+.DS_Store

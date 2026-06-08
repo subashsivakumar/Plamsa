@@ -1,0 +1,22 @@
+# Conda environment for thesis-gs.
+#
+#   mamba env create -f environment.yml
+#   mamba activate thesis-gs
+#
+# The heavy dependency list lives in pyproject.toml (single source of truth).
+# This file only pins the interpreter + the conda-native scientific base, then
+# defers everything else to an editable install of the package.
+name: thesis-gs
+channels:
+  - conda-forge
+dependencies:
+  - python=3.11
+  - pip
+  # Conda-native builds of the numeric base tend to be better optimized than
+  # the pip wheels on macOS; the rest comes from pyproject via pip.
+  - numpy
+  - scipy
+  - matplotlib
+  - h5py
+  - pip:
+      - --editable .[dev]

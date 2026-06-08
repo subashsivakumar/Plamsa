@@ -1,0 +1,135 @@
+{
+  "config": {
+    "n_samples": 8,
+    "rel_std": 0.1,
+    "seed": 1,
+    "n_bprobes": 24,
+    "n_flux_loops": 16,
+    "noise_model": "relative 1% with 0.1%-of-max floor per type"
+  },
+  "per_device": [
+    {
+      "name": "MAST-U",
+      "theta_ref": {
+        "paxis": 5000.0,
+        "Ip": 800000.0,
+        "alpha_m": 1.0,
+        "alpha_n": 2.0
+      },
+      "n_successful": 8,
+      "within_alignment": {
+        "min": 0.9463522526885906,
+        "mean": 0.9862346698350956,
+        "max": 1.0,
+        "all": [
+          1.0,
+          0.991394792034872,
+          0.9935372992249784,
+          0.9898779908164104,
+          0.970261336745931,
+          0.9988323502618756,
+          0.9463522526885906,
+          0.9996213369081067
+        ]
+      },
+      "mean_sloppy_direction": {
+        "paxis": -0.9886214022941833,
+        "Ip": 0.1504251396972185,
+        "alpha_m": -1.0367300551321868e-05,
+        "alpha_n": -1.2863657547079793e-05
+      },
+      "reference_sloppy_direction": {
+        "paxis": -0.9997685666679555,
+        "Ip": 0.021513087275902676,
+        "alpha_m": -5.962280223251397e-06,
+        "alpha_n": -1.1958768665711088e-05
+      }
+    },
+    {
+      "name": "DIII-D",
+      "theta_ref": {
+        "paxis": 30000.0,
+        "Ip": 1500000.0,
+        "alpha_m": 1.0,
+        "alpha_n": 2.0
+      },
+      "n_successful": 8,
+      "within_alignment": {
+        "min": 0.6367946795409494,
+        "mean": 0.9252224028515624,
+        "max": 1.0,
+        "all": [
+          1.0,
+          0.6367946795409494,
+          0.9738360817670593,
+          0.9972787599339868,
+          0.995900471677923,
+          0.9879789725432679,
+          0.8115641473462949,
+          0.998426110003018
+        ]
+      },
+      "mean_sloppy_direction": {
+        "paxis": -0.9483292833210942,
+        "Ip": 0.31728783366398494,
+        "alpha_m": -2.417595664773868e-05,
+        "alpha_n": -2.0494834629431266e-05
+      },
+      "reference_sloppy_direction": {
+        "paxis": -0.9943624558401403,
+        "Ip": 0.10603445861512022,
+        "alpha_m": 1.2830885457484853e-07,
+        "alpha_n": 1.3217549324586766e-06
+      }
+    },
+    {
+      "name": "ITER",
+      "theta_ref": {
+        "paxis": 100000.0,
+        "Ip": 15000000.0,
+        "alpha_m": 1.0,
+        "alpha_n": 2.0
+      },
+      "n_successful": 8,
+      "within_alignment": {
+        "min": 0.9798169050105945,
+        "mean": 0.9970242845192636,
+        "max": 1.0000000000000002,
+        "all": [
+          1.0000000000000002,
+          0.9997585928881412,
+          0.9798169050105945,
+          0.9999887891502429,
+          0.9996698451062191,
+          0.9996480193536053,
+          0.999137670722725,
+          0.9981744539225809
+        ]
+      },
+      "mean_sloppy_direction": {
+        "paxis": -0.9967634452218642,
+        "Ip": 0.08039051059106454,
+        "alpha_m": -6.365148168914045e-06,
+        "alpha_n": -5.98603133967053e-06
+      },
+      "reference_sloppy_direction": {
+        "paxis": -0.9994233099638061,
+        "Ip": 0.033956551831644956,
+        "alpha_m": -6.8309613949604395e-06,
+        "alpha_n": -6.483279581925406e-06
+      }
+    }
+  ],
+  "cross_device_alignment_matrix": {
+    "MAST-U_to_MAST-U": 1.0,
+    "MAST-U_to_DIII-D": 0.985266693130949,
+    "MAST-U_to_ITER": 0.9975144288998044,
+    "DIII-D_to_MAST-U": 0.985266693130949,
+    "DIII-D_to_DIII-D": 1.0,
+    "DIII-D_to_ITER": 0.9707668948770621,
+    "ITER_to_MAST-U": 0.9975144288998044,
+    "ITER_to_DIII-D": 0.9707668948770621,
+    "ITER_to_ITER": 1.0
+  },
+  "headline": "Prop 1 upgraded: if within-device alignment >= 0.99 on all devices AND cross-device mean-direction alignment >= 0.99, the sloppy direction is structural over the operating envelope, not an accident at \u03b8_ref."
+}

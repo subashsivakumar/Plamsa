@@ -1,0 +1,276 @@
+PROJECT CONTEXT
+
+I am building a senior thesis codebase for Bayesian inverse problems applied to tokamak equilibrium reconstruction from sparse magnetic diagnostics.
+
+The full pipeline includes:
+- Parametric plasma profile modeling (pressure and current profiles)
+- A Grad–Shafranov (GS) forward solver to generate synthetic equilibria
+- A magnetic diagnostics simulator (B-probes, flux loops, noise model)
+- Synthetic dataset generation from prior samples
+- A neural surrogate forward model (MLP baseline + DeepONet-style operator model)
+- Bayesian inversion (Gaussian likelihood + physics-informed priors)
+- MAP estimation + Laplace approximation baseline
+- MCMC / HMC posterior sampling
+- Posterior predictive checks (PPC), simulation-based calibration (SBC), and coverage tests
+- Identifiability analysis via surrogate Jacobians and Fisher-information proxy
+- Sensor ablation / information content studies
+- Thesis-quality plots and reproducible experiment scripts
+
+I want you to act as a technical co-developer and give a VERY HONEST assessment of your capabilities.
+
+For EACH component below, tell me:
+1. Can you implement this from scratch?
+2. Should I use a library instead?
+3. How reliable would your implementation be without expert review?
+4. Where are you most likely to make mistakes?
+5. How much supervision would I need to provide?
+
+Also tell me whether the $20 plan is sufficient or whether the $200 plan would significantly improve your ability to help on THIS specific project.
+
+
+------------------------------------------------------------
+1. PROJECT ARCHITECTURE AND REPO DESIGN
+------------------------------------------------------------
+- Modular repo structure (src, configs, data, models, scripts, notebooks, figures, tests)
+- Clean separation between:
+  - GS solver
+  - profile parameterizations
+  - diagnostics simulator
+  - dataset generation
+  - surrogate models
+  - inference algorithms
+  - calibration tools
+  - plotting
+- YAML/JSON config system
+- Reproducibility (seeds, logging, checkpoints)
+- CLI scripts for running experiments
+
+------------------------------------------------------------
+2. PROFILE PARAMETERIZATION
+------------------------------------------------------------
+- Parametric representations for:
+  - pressure p(psi)
+  - current / F(psi)
+- Implement:
+  - polynomial parameterizations
+  - spline / B-spline parameterizations
+- Enforce:
+  - positivity
+  - smoothness
+  - monotonicity (if needed)
+- Autodiff compatibility
+
+------------------------------------------------------------
+3. GRAD–SHAFRANOV FORWARD SOLVER
+------------------------------------------------------------
+- Fixed-boundary GS solver on (R, Z) grid
+- Finite-difference discretization
+- Nonlinear source term from profiles
+- Iterative solver (Picard or Newton)
+- Boundary conditions
+- Output:
+  - psi(R, Z)
+  - flux surfaces
+  - derived quantities
+
+IMPORTANT: Be honest about whether you can do this CORRECTLY.
+
+------------------------------------------------------------
+4. SYNTHETIC DATA GENERATION
+------------------------------------------------------------
+- Sample parameters from priors
+- Run GS solver
+- Reject invalid equilibria
+- Generate dataset:
+  - parameters
+  - profiles
+  - diagnostics
+- Store in reproducible format (HDF5 / NPZ)
+
+------------------------------------------------------------
+5. MAGNETIC DIAGNOSTIC SIMULATOR
+------------------------------------------------------------
+- B-probes and flux loops
+- Sensor geometry handling
+- Compute magnetic field from psi
+- Map equilibrium to sensor outputs
+- Add noise (Gaussian, configurable covariance)
+
+------------------------------------------------------------
+6. NEURAL SURROGATE MODEL
+------------------------------------------------------------
+- MLP baseline
+- DeepONet-style architecture:
+  - branch net (profile parameters)
+  - trunk net (sensor queries)
+- Training pipeline:
+  - batching, optimizer, LR scheduling
+- Evaluation:
+  - test error, per-sensor error
+- Must support autodiff wrt parameters
+
+------------------------------------------------------------
+7. SURROGATE VALIDATION
+------------------------------------------------------------
+- Train/val/test splits
+- Error metrics (MAE, RMSE, relative error)
+- Residual plots
+- OOD testing
+- Compare surrogate vs true forward model
+
+------------------------------------------------------------
+8. BAYESIAN MODEL IMPLEMENTATION
+------------------------------------------------------------
+- Priors:
+  - Gaussian / truncated Gaussian
+  - smoothness priors
+- Likelihood:
+  - Gaussian noise model
+- Parameter transforms for constraints
+- Log-posterior evaluation
+- Autodiff gradients
+
+------------------------------------------------------------
+9. MAP + LAPLACE APPROXIMATION
+------------------------------------------------------------
+- MAP optimization
+- Multiple restarts
+- Hessian / Gauss-Newton approximation
+- Posterior covariance estimate
+
+------------------------------------------------------------
+10. MCMC / HMC SAMPLING
+------------------------------------------------------------
+- Random-walk Metropolis baseline
+- HMC (leapfrog integrator)
+- Possibly NUTS (or using a library)
+- Diagnostics:
+  - trace plots
+  - ESS
+  - R-hat
+  - acceptance rates
+
+------------------------------------------------------------
+11. POSTERIOR RECONSTRUCTION
+------------------------------------------------------------
+- Convert parameter samples into:
+  - profile functions
+  - uncertainty bands
+- Compare reconstruction vs ground truth
+
+------------------------------------------------------------
+12. POSTERIOR PREDICTIVE CHECKS
+------------------------------------------------------------
+- Generate replicated data
+- Compare observed vs predicted
+- Residual analysis
+
+------------------------------------------------------------
+13. SIMULATION-BASED CALIBRATION (SBC)
+------------------------------------------------------------
+- Sample truth from prior
+- Generate data
+- Run inference
+- Compute rank statistics
+- Plot rank histograms
+
+------------------------------------------------------------
+14. COVERAGE TESTS
+------------------------------------------------------------
+- Empirical vs nominal coverage
+- Reliability diagrams
+- Interval validation
+
+------------------------------------------------------------
+15. IDENTIFIABILITY ANALYSIS
+------------------------------------------------------------
+- Compute Jacobian of surrogate wrt parameters
+- Fisher information approximation:
+  I(theta) = J^T Sigma^{-1} J
+- Eigenvalue / eigenvector analysis
+- Identify sloppy vs stiff directions
+
+------------------------------------------------------------
+16. POSTERIOR COVARIANCE ANALYSIS
+------------------------------------------------------------
+- Covariance matrices from samples
+- Correlation heatmaps
+- Compare to Fisher results
+
+------------------------------------------------------------
+17. SENSOR ABLATION STUDIES
+------------------------------------------------------------
+- Remove / add sensors
+- Recompute:
+  - posterior uncertainty
+  - Fisher information
+- Rank sensor importance
+
+------------------------------------------------------------
+18. OOD / STRESS TESTING
+------------------------------------------------------------
+- Distribution shift experiments
+- Noise variation
+- Sensor dropout
+- Detect surrogate failures
+
+------------------------------------------------------------
+19. FIGURES AND VISUALIZATION
+------------------------------------------------------------
+- Reconstruction vs truth plots
+- Uncertainty bands
+- Residual plots
+- PPC, SBC, coverage plots
+- Fisher spectra
+- Correlation heatmaps
+- Sensor ablation plots
+
+------------------------------------------------------------
+20. EXPERIMENT MANAGEMENT
+------------------------------------------------------------
+- Logging
+- Config-based runs
+- Reproducibility
+- Checkpointing
+
+------------------------------------------------------------
+21. TESTING AND VALIDATION
+------------------------------------------------------------
+- Unit tests
+- Gradient checks (finite difference vs autodiff)
+- Sampler validation on known distributions
+- Sanity checks:
+  - posterior contracts with lower noise
+  - Fisher increases with more sensors
+
+------------------------------------------------------------
+22. PERFORMANCE OPTIMIZATION
+------------------------------------------------------------
+- Vectorization
+- Batching
+- JAX/PyTorch acceleration
+- Parallel dataset generation
+
+------------------------------------------------------------
+23. NOTEBOOKS AND DEMOS
+------------------------------------------------------------
+- Demo notebooks for:
+  - full pipeline
+  - posterior analysis
+  - calibration
+- Clean separation from core code
+
+------------------------------------------------------------
+
+FINAL QUESTIONS
+
+1. For each section above, summarize:
+   - your capability level (high / medium / low)
+   - whether I should trust your output without verification
+   - whether I should use external libraries instead
+
+2. Identify the TOP 5 MOST RISKY parts where your implementation is most likely to be incorrect.
+
+3. Estimate how much of this project (percentage) you can realistically help implement.
+
+4. Based on THIS exact workload, is the $20 Claude plan sufficient, or would the $200 plan materially improve your usefulness?

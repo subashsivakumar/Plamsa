@@ -1,0 +1,130 @@
+{
+  "timestamp_iso": "2026-05-27T12:33:46+0530",
+  "K_values": [
+    5,
+    6,
+    8,
+    10,
+    20
+  ],
+  "m": 32,
+  "sigma_median": 0.007004192881126112,
+  "eps_rel": 0.001,
+  "rank_saturation": {
+    "ranks": {
+      "5": 3,
+      "6": 3,
+      "8": 3,
+      "10": 4,
+      "20": 4
+    },
+    "condition_numbers": {
+      "5": 823499.7885430766,
+      "6": 10139588.252161553,
+      "8": 785174844.0878993,
+      "10": 9552654420.481876,
+      "20": 26652106249007.67
+    },
+    "plateau_rank_at_K20": 4,
+    "wall_time_s": 0.2933507077395916
+  },
+  "main_figure": {
+    "K": 20,
+    "rank": 4,
+    "top_eigenvalues": [
+      2.4626412013998574e-06,
+      5.783695947124973e-07,
+      2.4766128861535297e-07,
+      7.946091229783694e-08,
+      2.1481253758077256e-08,
+      1.3046748773157731e-08,
+      1.0276558207360772e-08,
+      8.856723267022229e-09,
+      5.210210575571355e-09,
+      3.826071723405929e-09
+    ]
+  },
+  "cross_basis_check": {
+    "K": 6,
+    "spline_rank": 3,
+    "polynomial_rank": 2,
+    "ranks_agree": false,
+    "spline_cond": 10139588.252161553,
+    "polynomial_cond": 1493024442857.429
+  },
+  "sobol": {
+    "method": "analytic_pce",
+    "S1": [
+      0.007382136517540322,
+      0.12857989365516742,
+      0.4629187783550839,
+      0.3549133187232956,
+      0.044766550740277966
+    ],
+    "ST": [
+      0.008458649750642293,
+      0.12919894143741587,
+      0.4632048590776128,
+      0.3555239708197767,
+      0.04505673356206136
+    ]
+  },
+  "noise_sweep": {
+    "K": 10,
+    "sigma_scales": [
+      0.01,
+      0.1,
+      1.0,
+      10.0,
+      100.0
+    ],
+    "effective_ranks": [
+      4,
+      4,
+      4,
+      4,
+      4
+    ],
+    "informed_ranks": [
+      8,
+      5,
+      4,
+      1,
+      0
+    ]
+  },
+  "sensor_ablation": {
+    "K": 10,
+    "subsets": [
+      "all",
+      "B-probes only",
+      "flux only",
+      "half B-probes",
+      "4 flux loops"
+    ],
+    "sensor_counts": [
+      32,
+      24,
+      8,
+      12,
+      4
+    ],
+    "ranks": [
+      4,
+      3,
+      3,
+      4,
+      3
+    ]
+  },
+  "figures_dir": "/Users/subashsivakumar22/Desktop/Thesis/Thesis Code/Plots, Graphs, Results/phase11_20260527_122307",
+  "npz_path": "/Users/subashsivakumar22/Desktop/Thesis/Thesis Code/Bayesian Inversion/artifacts/phase11_run_20260527_122307_data.npz",
+  "package_versions": {
+    "numpy": "2.4.0",
+    "scipy": "1.16.3",
+    "chaospy": "4.3.21",
+    "jax": "0.10.1",
+    "matplotlib": "3.10.8"
+  },
+  "notes": "Phase 11: identifiability analysis at the prior mean for each K. FD Jacobians via ForwardModel.jacobian (no surrogate approximation in the headline rank result). Sensor layout frozen to the K_ref=5 reference equilibrium so the comparison is apples-to-apples across K. Cross-basis test uses SplineProfile and PolynomialProfile at matched j_phi(psibar) shapes."
+}

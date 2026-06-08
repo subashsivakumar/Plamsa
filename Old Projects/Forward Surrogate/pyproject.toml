@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "forward_surrogate"
+version = "0.1.0"
+description = "Forward surrogate (sparse PCE vs. small MLP) for the Phase 9 measurement-first bake-off"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy>=1.24",
+    "scipy>=1.10",
+    "matplotlib>=3.7",
+    "chaospy>=4.3,<5.0",
+    "jax>=0.4.20",
+    "jaxlib>=0.4.20",
+    "equinox>=0.11,<0.14",
+    "optax>=0.1.7,<0.4",
+]
+# Note: gs_solver is a sibling package, not on PyPI. It is added to sys.path
+# by tests/conftest.py; downstream scripts must install it from
+# ../Grad-Shafranov Solver/ or add it to PYTHONPATH manually.
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.0",
+    "pytest-cov>=4.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["forward_surrogate*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-v"

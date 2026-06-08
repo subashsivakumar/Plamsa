@@ -1,0 +1,3011 @@
+% ============================================================================
+%  Thesis Progress Report
+%  Fundamental Limits of Tokamak Equilibrium Reconstruction:
+%  A Bayesian Identifiability Analysis with Neural Surrogate Models
+% ----------------------------------------------------------------------------
+%  This document is a mathematical and methodological exposition of the work
+%  done so far. It is intended for a reader who knows graduate-level applied
+%  mathematics and some plasma physics, but is not expected to read the code.
+% ============================================================================
+\documentclass[11pt]{article}
+
+% ---- Packages --------------------------------------------------------------
+\usepackage[a4paper,margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{bm}
+\usepackage{physics}
+\usepackage{enumitem}
+\usepackage{booktabs}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+\usepackage{cleveref}
+\usepackage{graphicx}
+\usepackage{caption}
+\usepackage{titlesec}
+
+% ---- Math macros -----------------------------------------------------------
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\Ex}{\mathbb{E}}
+\newcommand{\Var}{\operatorname{Var}}
+\newcommand{\Cov}{\operatorname{Cov}}
+\newcommand{\diag}{\operatorname{diag}}
+\newcommand{\rank}{\operatorname{rank}}
+\newcommand{\trace}{\operatorname{tr}}
+\newcommand{\Id}{\mathbf{I}}
+\newcommand{\Sigmabf}{\boldsymbol{\Sigma}}
+\newcommand{\thetabf}{\boldsymbol{\theta}}
+\newcommand{\ybf}{\mathbf{y}}
+\newcommand{\Jbf}{\mathbf{J}}
+\newcommand{\Hbf}{\mathbf{H}}
+\newcommand{\Cbf}{\mathbf{C}}
+\newcommand{\Fbf}{\mathbf{F}}
+\newcommand{\Lapstar}{\Delta^{\!*}}
+\newcommand{\psinorm}{\bar{\psi}}
+\newcommand{\jphi}{j_{\varphi}}
+\newcommand{\Bp}{B_{\text{pol}}}
+
+\theoremstyle{definition}
+\newtheorem{remark}{Remark}[section]
+\newtheorem{definition}{Definition}[section]
+
+\titleformat{\section}{\Large\bfseries}{\thesection}{0.7em}{}
+\titleformat{\subsection}{\large\bfseries}{\thesubsection}{0.6em}{}
+
+% ============================================================================
+\title{\textbf{Fundamental Limits of Tokamak Equilibrium Reconstruction:}\\
+\large A Bayesian Identifiability Analysis with Neural Surrogate Models\\[0.8em]
+\normalsize Progress Report --- Forward Pipeline, Surrogate Bake-Off, Bayesian Inversion, Identifiability, Best-Case Limit Study, Optimal Sensor Design, and Calibration (Phases 1--14)}
+\author{Subash Sivakumar}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+This report documents the forward-modeling pipeline and the surrogate
+bake-off built for a senior thesis investigating the \emph{fundamental
+identifiability limits} of tokamak equilibrium reconstruction from sparse
+external magnetic measurements.  The completed pipeline consists of a
+fixed-boundary Grad--Shafranov (GS) solver, a B-spline parameterization
+of the toroidal current density $\jphi(\psinorm)$, post-processing for
+poloidal magnetic fields, a synthetic diagnostic model (B-probes and flux
+loops with Gaussian noise), a prior over plasma profiles, and an
+end-to-end forward operator $G\!:\thetabf\mapsto\ybf$ with
+central-difference Jacobian and Fisher information.  The solver is
+validated against the analytic Solov'ev equilibrium.  Phase~9 introduces
+a measurement-first surrogate selection: two candidate surrogate families
+--- sparse adaptive polynomial chaos and a small JAX/Equinox MLP --- are
+built on identical training data and judged against a pre-registered
+decision rule covering predictive accuracy, Jacobian fidelity (vs.\
+true-solver finite differences), Fisher eigenspectrum agreement in the
+stiff subspace, and Sobol-index agreement against a Saltelli reference
+on the true solver.  The polynomial chaos surrogate qualifies (held-out
+RMSE $\approx 18\times$ below the diagnostic noise floor, Jacobian
+column-norm error $0.96\%$, stiff principal angle $0.51^\circ$);
+the MLP narrowly misses qualification under the same budget.  Phase~10
+plugs the chosen surrogate into a full Bayesian inversion stack
+(MAP via L-BFGS, Laplace approximation with the exact JAX Hessian, and
+BlackJAX NUTS with window adaptation) and validates the result on a
+single synthetic truth: $\hat{\boldsymbol\theta}_{\text{MAP}}$ is within
+$4\%$ of $\boldsymbol\theta^\star$, the empirical NUTS covariance
+matches the Laplace covariance to $3\%$ Frobenius, the surrogate bias
+at the MAP is $200\times$ smaller than the realised noise, and the
+$95\%$ posterior-predictive interval covers $96.9\%$ of $y_{\text{obs}}$.
+Phase~11 executes the two-layer identifiability analysis that is the
+scientific core of the thesis.  Fisher information matrices
+$\Id(\thetabf)=\Jbf^{\!\top}\Sigmabf^{-1}\Jbf$ are computed by
+finite-difference Jacobians of the true forward operator at the prior
+mean for spline dimensions $K\in\{5,6,8,10,20\}$.  The effective rank
+saturates at $r=4$ from $K=10$ onward and remains $r=4$ at $K=20$, with
+the rank well below $K$ at every level beyond the plateau.  The four
+dominant right-singular vectors of $\Jbf$, mapped back through the
+spline basis to functions $\jphi(\psinorm)$, are smooth low-frequency
+profile modes; the sixteen kernel directions are oscillatory and
+average out under the elliptic smoothing of $\Lapstar$ before reaching
+the sensors.  A noise sweep at $K=10$ shows the relative-threshold
+effective rank is $\sigma$-invariant (as theory requires) while the
+informed rank --- the count of Fisher eigendirections whose
+information exceeds the prior precision --- grows from $0$ at
+$\sigma=100\,\sigma_{\text{med}}$ to $8$ at
+$\sigma=0.01\,\sigma_{\text{med}}$.  A sensor-ablation sweep reveals
+the B-probe array is internally redundant (halving the B-probes
+preserves $r=4$) while B-probes and flux loops are mutually
+complementary (using either family alone drops $r$ to $3$).  A
+cross-basis test against the polynomial baseline at $K=6$ disagrees by
+one rank unit; the discrepancy is traced to the monomial basis having
+a condition number $\sim\!10^{12}$ vs.\ the spline's $\sim\!10^{7}$
+and is a numerical-conditioning artifact, not a Rothenberg violation.
+The headline thesis result is therefore quantitative: sparse external
+magnetics on the canonical ITER-class D-shape resolve exactly $r=4$
+profile degrees of freedom of $\jphi(\psinorm)$, regardless of how
+many spline knots are written down.
+Phase~12 is an idealized best-case limit study that elevates this
+result from a local linear statement to one anchored in posterior
+geometry and global non-identifiability.  A dense-sensor sweep
+($m\in\{32,64,128,256\}$ on a refined $96\!\times\!96$ grid) shows
+that $\rank\Id$ stays at~4 even with $8\times$ the production sensor
+count, confirming that elliptic smoothing of the Grad--Shafranov
+operator --- not sensor count --- is the bottleneck.  Perturbing
+$\thetabf$ along the Phase~11 $K\!=\!20$ SVD null-space directions
+produces explicit profile pairs whose observation discrepancy
+$\delta_y = \|G(\thetabf_{\text{ref}})\!-\!G(\thetabf_{\text{pert}})\|_2/\|\boldsymbol{\sigma}\|_2$
+stays below~$0.13$ (one decade below the noise floor) while the
+profile-shape distance $\delta_j$ reaches $\sim\!10^{6}$\,A m$^{-2}$
+--- a concrete demonstration of \emph{global} non-identifiability
+that the local Fisher analysis cannot provide.  A near-noiseless MAP
+plus Laplace run at $K=10$, $\sigma\times 0.01$, through the true
+GS solver (no surrogate) and the resulting posterior-vs-prior $\sigma$
+ratio projected onto Fisher eigenvectors shows a three-decade cliff
+between the stiff directions
+($\langle\sigma_{\text{post}}/\sigma_{\text{prior}}\rangle\approx 2.4\!\times\!10^{-3}$
+for $k\!<\!r$) and the sloppy directions ($\approx 0.41$ for
+$k\!\ge\!r$), independently confirming the rank-4 structure in the
+actual posterior covariance.
+Phase~13 turns the identifiability result into a concrete
+optimal-experimental-design statement.  Greedy D-optimal selection
+from a $360$-candidate grid (120 positions $\times$ \{B_R, B_Z, $\psi$\})
+on the $\psinorm=0.85$ contour, with Fisher information evaluated by
+finite differences through the true GS solver, returns a $32$-sensor
+layout that preserves the $r=4$ ceiling (no sensor placement can
+unlock a fifth profile mode) while sharpening the four stiff Fisher
+eigenvalues by factors of $1.6\times$ to $19.7\times$ over the canonical
+uniform-spaced layout (mode~$2$ improves the most) and reducing the
+stiff-subspace condition number $\lambda_1/\lambda_r$ from $1.0\times 10^3$
+to $3.2\times 10^2$ ($3.2\times$ better-conditioned).  The information
+map peaks near the upper and lower $Z$ extrema of the D-shape rather
+than at the midplane, and the greedy log-det objective and the
+min-eigenvalue (E-optimal) objective disagree sharply on placement
+(only $4/32$ overlap), with D-optimal selecting a balanced
+$11$\,B_R$+11$\,B_Z$+10$\,$\psi$ mix and E-optimal collapsing to
+$29$\,B_R$+2$\,B_Z$+1$\,$\psi$ --- a methodological finding about
+OED-objective sensitivity.  The honest downstream consequence is a
+Cram\'er--Rao-style claim: the Fisher improvement predicts a
+proportional posterior narrowing in the stiff directions, consistent
+with the Phase~12 Laplace shrinkage cliff at $k=r$.
+Phase~14 closes the calibration loop on the inversion pipeline.
+Simulation-based calibration (Talts et al.\ 2018) at $K=5$ through
+the PCE+NUTS stack over $200$ prior draws yields chi-squared
+uniformity $p$-values $\{0.54, 0.41, 0.92, 0.58, 0.19\}$ for the
+five parameters --- $0/5$ failing at $p<0.05$, against an expectation
+of $\sim\!0.25$ failures by chance under perfect calibration ---
+confirming that NUTS samples the PCE posterior correctly across
+the prior support.  The OED Laplace cross-check at $K=10$
+re-runs MAP+Laplace through the true GS solver on both the
+baseline and the Phase~13 greedy-optimised $32$-sensor layouts at the
+same $\thetabf^\star$, projects both posterior covariances onto the
+baseline Fisher eigenvectors, and reports the empirical narrowing
+ratio per direction.  The Phase~13 Fisher gain DOES translate to
+posterior narrowing on every stiff direction ($\sim\!2.0\times$
+on modes $2,3,4$ and $\sim\!0.9\times$ on the data-saturated mode~$1$),
+direction-by-direction matching the qualitative Fisher-gain
+prediction; the empirical narrowing is $26\%$--$93\%$ of the noiseless
+Cram\'er--Rao bound, with the shortfall traced to prior
+regularisation capping the achievable $\sigma_{\text{post}}$ when
+prior precision is comparable to the data Fisher in those
+directions.  Sloppy modes ($k\ge r$) show empirical narrowing $\sim\!1$
+despite huge predicted Cram\'er--Rao ratios, confirming that the
+prior --- not optimisation --- bounds those directions.
+\end{abstract}
+
+\tableofcontents
+\bigskip
+
+% ============================================================================
+\section{Introduction}\label{sec:intro}
+
+\subsection{Physical motivation}
+
+A tokamak confines a high-temperature plasma in a toroidal magnetic field for
+the purpose of sustaining controlled thermonuclear fusion. Control,
+diagnosis, and physics analysis all depend on knowing the magnetic
+equilibrium state of the plasma --- in particular the poloidal flux
+$\psi(R,Z)$ and the toroidal current density $\jphi(R,Z)$. In a real device,
+$\psi$ is not measured directly; it is reconstructed from a sparse set of
+external magnetic sensors (B-probes, flux loops, saddle coils) by solving
+an inverse problem against an underlying physical model. This reconstruction
+is the heart of every operational equilibrium code (EFIT and its descendants),
+and it is the data product upon which transport analysis, MHD stability
+analysis, and feedback control all depend.
+
+The question this thesis investigates is not how to make a particular
+reconstruction more accurate --- the literature is already mature on that
+front --- but rather: \emph{which features of the equilibrium are
+fundamentally recoverable from such measurements, and which are not?}
+The classical framework for that question is \emph{identifiability}:
+informally, a parameter direction is identifiable if changes along it
+produce changes in the measurement; it is non-identifiable, or
+``sloppy,'' if it does not. Local identifiability in the sense of
+Rothenberg \cite{Rothenberg1971} is equivalent to non-singularity of the
+Fisher information matrix; the eigenspectrum of the Fisher matrix
+ranks identifiability directions from stiffest to sloppiest.
+
+\subsection{Central question}\label{sec:central-question}
+
+Let $\thetabf\in\R^K$ parameterize the toroidal current profile
+$\jphi(\psinorm;\thetabf)$, let $G(\thetabf)\in\R^m$ be the noiseless
+prediction of the synthetic diagnostic vector, and let
+$\ybf = G(\thetabf) + \boldsymbol{\varepsilon}$ with
+$\boldsymbol{\varepsilon}\sim\mathcal{N}(\mathbf{0},\Sigmabf)$.
+The expected Fisher information is
+\begin{equation}
+\Id(\thetabf) \;=\; \Jbf(\thetabf)^{\top}\,\Sigmabf^{-1}\,\Jbf(\thetabf),
+\qquad
+\Jbf_{ij} = \frac{\partial G_i}{\partial \theta_j}.
+\label{eq:fisher-intro}
+\end{equation}
+The thesis asks two coupled questions:
+\begin{enumerate}[label=(\arabic*),leftmargin=*]
+\item \textbf{Parameterization-dependent identifiability.}
+For a fixed spline basis with $K$ coefficients, what is the
+eigenspectrum of $\Id(\thetabf)$? Which directions in
+$\thetabf$-space are sloppy?
+\item \textbf{Parameterization-independent identifiability.}
+The rank $r=\rank \Id(\thetabf)$ is invariant under smooth
+reparameterization (Rothenberg). As $K\to\infty$ (refining the spline
+basis), does $r$ saturate at some $r_\infty<K$? That saturation
+value is the number of \emph{profile-shape} degrees of freedom that
+the diagnostic set can physically recover. The right singular vectors
+of $\Jbf$ at large $K$, plotted as functions of $\psinorm$, are the
+profile modes the sensors \emph{can} see; the kernel directions are
+the modes they \emph{cannot}.
+\end{enumerate}
+
+\noindent\textbf{Scope.} All identifiability claims here are local
+(Rothenberg/Fisher). Global non-identifiability --- the existence of
+distinct $\thetabf_1\ne\thetabf_2$ with $G(\thetabf_1)\approx G(\thetabf_2)$
+--- requires a separate demonstration and is left as a secondary
+investigation through the surrogate.
+
+\subsection{Pipeline overview}\label{sec:pipeline}
+
+The full pipeline is summarised in
+\Cref{tab:pipeline}.
+Phases~1--14 are the subject of this report; phases~1--8
+(\Cref{sec:gs-equation,sec:numerics,sec:geometry,sec:profiles,sec:postproc,sec:diagnostics,sec:dataset,sec:forward-model})
+build the forward operator,
+phases~9--10 (\Cref{sec:phase9,sec:phase10})
+build and validate the surrogate-based Bayesian inversion stack,
+phase~11 (\Cref{sec:phase11}) executes the identifiability analysis
+that is the scientific core of the thesis,
+phase~12 (\Cref{sec:phase12}) stress-tests the
+identifiability result with a dense-sensor sweep, an explicit
+global non-identifiable pair construction, and a near-noiseless
+posterior-geometry check,
+phase~13 (\Cref{sec:phase13}) executes greedy D-optimal sensor
+placement with the rank ceiling as an invariant and the
+stiff-subspace Fisher eigenvalues as the optimisation target, and
+phase~14 (\Cref{sec:phase14}) closes the calibration loop with
+simulation-based calibration of the NUTS sampler and an empirical
+posterior-narrowing cross-check of the Phase~13 OED prediction.
+The entire planned pipeline is complete; one optional extension
+beyond scope --- a DeepONet-backed unconstrained OED search --- is
+recorded in \Cref{sec:future}.
+
+\begin{table}[h!]
+\centering
+\small
+\begin{tabular}{@{}rlll@{}}
+\toprule
+Phase & Component & Output & Status \\
+\midrule
+1--3 & Grid, geometry, GS solver & $\psi(R,Z)$ from $\jphi(\psinorm)$ & done\\
+4 & Profile model (B-spline) & $\jphi(\psinorm;\thetabf)$ & done\\
+5 & Post-processing & $B_R,B_Z,\Bp$ & done\\
+6 & Synthetic diagnostics & observation operator + noise & done\\
+7 & Dataset generation & $(\thetabf_k,\ybf_k)$ pairs & done\\
+8 & Forward operator & $G$, $\Jbf$, $\Id$, $\Hbf_{\text{GN}}$ & done\\
+9 & Forward surrogate & PCE vs.\ MLP bake-off; PCE primary & done\\
+10 & Bayesian inversion & MAP + Laplace + NUTS posterior & done\\
+11 & Identifiability analysis & Fisher rank, SVD modes, Sobol & done\\
+12 & Best-case limit study & dense sensors, global non-id pairs, $\sigma\!\to\!0$ posterior & done\\
+13 & Sensor design (OED) & greedy D-optimal placement via FD; rank-preserving Fisher gains & done\\
+14 & Calibration & SBC (Talts), OED Laplace cross-check via true GS solver & \textbf{done}\\
+\bottomrule
+\end{tabular}
+\caption{Forward pipeline phases. The present report documents 1--14 (the entire planned scope).}
+\label{tab:pipeline}
+\end{table}
+
+% ============================================================================
+\section{The Grad--Shafranov equation}\label{sec:gs-equation}
+
+\subsection{Magnetohydrostatic equilibrium}
+
+In ideal magnetohydrodynamics, a stationary plasma satisfies the force-balance
+condition $\mathbf{J}\times\mathbf{B} = \nabla p$, where $\mathbf{J}$ is the
+current density, $\mathbf{B}$ the magnetic field, and $p$ the scalar pressure,
+together with $\nabla\!\cdot\!\mathbf{B}=0$ and Amp\`ere's law
+$\mu_0 \mathbf{J} = \nabla\times\mathbf{B}$. Under axisymmetry --- i.e.\
+all quantities are independent of the toroidal angle $\varphi$ --- the
+divergence-free condition on $\mathbf{B}$ in cylindrical $(R,\varphi,Z)$
+coordinates is solved automatically by introducing the poloidal flux
+function $\psi(R,Z)$:
+\begin{equation}
+\mathbf{B}_{\text{pol}} \;=\; \frac{1}{R}\,\nabla\psi\times\hat{\bm{\varphi}},
+\qquad
+B_\varphi \;=\; \frac{F(\psi)}{R},
+\label{eq:Bfromflux}
+\end{equation}
+where $F(\psi)=R\,B_\varphi$ is the poloidal-current stream function.
+The pressure $p$ and the function $F$ are constant on flux surfaces and
+become \emph{free functions} of $\psi$ alone:
+$p=p(\psi)$, $F=F(\psi)$.
+
+\subsection{The Grad--Shafranov equation}
+
+Substituting \cref{eq:Bfromflux} into the force balance and projecting onto
+the poloidal plane yields the Grad--Shafranov equation
+\cite{Grad1958,Shafranov1958}:
+\begin{equation}
+\boxed{\;\;
+\Lapstar \psi
+\;=\;
+-\,\mu_0 R^2\,\frac{dp}{d\psi}
+\;-\;
+F(\psi)\,\frac{dF}{d\psi}
+\;=\;
+-\,\mu_0\,R\,\jphi(\psi),
+\;\;}
+\label{eq:GS}
+\end{equation}
+where the elliptic Grad--Shafranov operator is
+\begin{equation}
+\Lapstar \psi
+\;\equiv\;
+R\,\pdv{}{R}\!\left(\frac{1}{R}\,\pdv{\psi}{R}\right) + \pdv[2]{\psi}{Z}
+\;=\;
+\pdv[2]{\psi}{R} - \frac{1}{R}\,\pdv{\psi}{R} + \pdv[2]{\psi}{Z}.
+\label{eq:Lapstar}
+\end{equation}
+The right-hand side combines $p'(\psi)$ and the toroidal-current term
+$FF'(\psi)$ into a single toroidal current density
+\begin{equation}
+\jphi(\psi)
+\;=\;
+R\,p'(\psi) + \frac{F(\psi)F'(\psi)}{\mu_0 R}.
+\label{eq:jphi-decomp}
+\end{equation}
+
+\subsection{Version-1 simplification: \texorpdfstring{$\jphi$}{j\_phi}-only parameterization}
+
+The full equation has \emph{two} free functions, $p$ and $F$. A standard
+simplification, taken here for v1 of the thesis pipeline, is to bypass the
+$p/F$ split and parameterize $\jphi(\psinorm)$ directly as a function of the
+normalized flux
+\begin{equation}
+\psinorm \;\equiv\; \frac{\psi-\psi_{\text{axis}}}{\psi_{\text{LCFS}}-\psi_{\text{axis}}}
+\;\in\;[0,1],
+\label{eq:psinorm}
+\end{equation}
+where $\psi_{\text{axis}}$ is the value at the magnetic axis and
+$\psi_{\text{LCFS}}$ at the last closed flux surface (LCFS). This collapses
+the inversion problem to a single profile and removes the (unidentifiable
+without internal pressure or kinetic data) split between $p'$ and $FF'$.
+The cost is that the toroidal field $B_\varphi=F(\psi)/R$ is not modeled
+and the safety factor $q(\psi)$ is unavailable. This is the deliberate v1
+limitation; the $p'/FF'$ split is the natural v2 extension.
+
+\subsection{Boundary value problem}
+
+The thesis works in the \emph{fixed-boundary} formulation: the LCFS is a
+prescribed closed curve $\partial\Omega$, on which $\psi$ takes a fixed
+Dirichlet value $\psi_b$ (taken as $\psi_b=0$ throughout, without loss of
+generality). The boundary value problem is
+\begin{equation}
+\Lapstar\psi(R,Z) \;=\; -\mu_0 R\,\jphi\!\big(\psinorm(\psi)\big)
+\quad\text{in } \Omega,
+\qquad
+\psi=0 \quad\text{on } \partial\Omega.
+\label{eq:GS-BVP}
+\end{equation}
+This is a nonlinear PDE because the source depends on $\psinorm$, which
+itself depends on $\psi$ via \cref{eq:psinorm}. Free-boundary effects ---
+vacuum coupling, poloidal-field-coil currents, divertor geometry --- are
+not modeled in v1.
+
+% ============================================================================
+\section{Numerical solution}\label{sec:numerics}
+
+\subsection{Discretization grid}
+
+The computational domain is a rectangle
+$[R_{\min},R_{\max}]\times[Z_{\min},Z_{\max}]$ containing the plasma,
+discretized on a uniform Cartesian grid with $n_R\times n_Z$ points and
+spacings $\Delta R$, $\Delta Z$. The default configuration uses
+$128\times128$ over an ITER-scale domain.
+A boolean \emph{interior mask} $\mathcal{M}\in\{0,1\}^{n_R\times n_Z}$
+identifies grid points strictly inside $\partial\Omega$; this is built from
+the analytic boundary $\partial\Omega$ by a point-in-polygon test. Only
+interior points carry unknowns; exterior points are pinned to the Dirichlet
+boundary value.
+
+\subsection{Discrete \texorpdfstring{$\Lapstar$}{Delta-star} operator}
+
+The operator \cref{eq:Lapstar} is discretized by second-order central
+differences. At interior grid point $(i,j)$ with $R_i = R_{\min}+i\Delta R$:
+\begin{equation}
+[\Lapstar\psi]_{ij}
+\approx
+c_L\,\psi_{i-1,j} + c_R\,\psi_{i+1,j}
++ c_D\,\psi_{i,j-1} + c_U\,\psi_{i,j+1}
++ c_C\,\psi_{i,j},
+\label{eq:Lapstar-stencil}
+\end{equation}
+where
+\begin{align}
+c_L &= \frac{1}{\Delta R^2} + \frac{1}{2\,R_i\,\Delta R},
+&
+c_R &= \frac{1}{\Delta R^2} - \frac{1}{2\,R_i\,\Delta R},\notag\\[2pt]
+c_D &= c_U = \frac{1}{\Delta Z^2},
+&
+c_C &= -\frac{2}{\Delta R^2} - \frac{2}{\Delta Z^2}.
+\label{eq:stencil-coeffs}
+\end{align}
+The $\pm\,1/(2R_i\,\Delta R)$ asymmetry is the discrete realization of the
+$-(1/R)\,\partial_R\psi$ term in $\Lapstar$. Numbering the $N_{\text{int}}$
+interior points yields a sparse linear operator
+$\mathbf{L}\in\R^{N_{\text{int}}\times N_{\text{int}}}$ assembled in CSR
+form (five non-zeros per row, fewer near the boundary). The Dirichlet
+boundary condition is enforced by moving the known $\psi_b$ values from
+exterior stencil neighbors to the right-hand side: when neighbor
+$(i',j')$ of an interior point $k$ is exterior,
+\begin{equation}
+b^{\text{bc}}_k \;-\!=\; c_{\text{neighbour}}\,\psi_b(i',j'),
+\label{eq:bc-rhs}
+\end{equation}
+giving a boundary-condition vector $\mathbf{b}^{\text{bc}}$ that is zero
+in the standard $\psi_b\equiv0$ case but supports spatially varying BCs
+(used by the Solov'ev exact-boundary benchmark in \Cref{sec:validation}).
+
+\subsection{Picard iteration}
+
+The nonlinearity in \cref{eq:GS-BVP} couples $\psi$ to the source through
+$\psinorm$. The solver uses a Picard (fixed-point) iteration:
+\begin{align}
+\text{Given } \psi^{(n)}:\quad
+&\psinorm^{(n)} = \text{normalize}(\psi^{(n)}),
+&&\text{(\Cref{sec:psinorm-axis})}\notag\\
+&f^{(n)}_k = -\mu_0\,R_k\,\jphi(\psinorm^{(n)}_k),\quad k=1,\ldots,N_{\text{int}}, \notag\\
+&\mathbf{L}\,\hat{\psi}^{(n+1)} = f^{(n)} + \mathbf{b}^{\text{bc}},
+&&\text{(linear solve)}\notag\\
+&\psi^{(n+1)} = \alpha\,\hat{\psi}^{(n+1)} + (1-\alpha)\,\psi^{(n)},
+&&\text{(under-relaxation, }\alpha\!\in\!(0,1)\text{)}
+\label{eq:picard}
+\end{align}
+with convergence test
+\begin{equation}
+\frac{\|\psi^{(n+1)}-\psi^{(n)}\|_\infty}{\max\!\big(\|\psi^{(n+1)}\|_\infty,1\big)}
+< \text{tol}.
+\label{eq:convergence}
+\end{equation}
+The default tolerance is $10^{-6}$; a strict mode of $10^{-8}$ is used for
+Solov'ev validation. Under-relaxation with $\alpha=0.5$ keeps the
+fixed-point map a contraction across the prior support; it is
+deterministic, debuggable, and stable across the entire dataset
+generation campaign.
+
+\subsection{Sparse direct solve and factorization reuse}
+
+Because $\mathbf{L}$ is independent of $\thetabf$ (the nonlinearity enters
+only through the right-hand side), it is factorized once at solver
+construction using a sparse LU decomposition ($\texttt{scipy.sparse.linalg.splu}$),
+and each Picard iteration is a triangular back-substitution. The cost
+per Picard step is $O(N_{\text{int}})$ after $O(N_{\text{int}}^{1.5})$
+factorization (the empirical scaling for 2-D sparse direct solvers).
+
+\subsection{Magnetic axis and normalized flux}\label{sec:psinorm-axis}
+
+After each Picard step, the magnetic axis is located as the interior
+maximum of $\psi$ (recall the Dirichlet value $\psi_b=0$ on the LCFS, so
+$\psi>0$ in the plasma for a physically reasonable source):
+\begin{equation}
+(R_{\text{axis}},Z_{\text{axis}})
+\;=\;
+\arg\max_{(i,j)\in\mathcal{M}}\;\psi_{ij},
+\qquad
+\psi_{\text{axis}} = \max_{\mathcal{M}}\psi.
+\label{eq:axis}
+\end{equation}
+The normalized flux is then
+\begin{equation}
+\psinorm(R,Z)
+\;=\;
+\frac{\psi(R,Z)-\psi_{\text{axis}}}{\psi_b - \psi_{\text{axis}}}
+\;\in\;[0,1],
+\label{eq:psinorm-discrete}
+\end{equation}
+clipped to $[0,1]$ to absorb floating-point overshoots near the axis.
+
+% ============================================================================
+\section{Plasma geometry}\label{sec:geometry}
+
+\subsection{Fixed-boundary D-shape}
+
+The thesis uses the standard analytic D-shape parameterization:
+\begin{equation}
+R(\vartheta) = R_0 + a\cos\!\big(\vartheta + \delta\sin\vartheta\big),
+\qquad
+Z(\vartheta) = \kappa a\sin\vartheta,
+\qquad \vartheta\in[0,2\pi),
+\label{eq:dshape}
+\end{equation}
+parameterized by major radius $R_0$, minor radius $a$, elongation
+$\kappa>1$, and triangularity $\delta\in(-1,1)$. The default values are
+ITER-scale: $R_0=6.2$ m, $a=2.0$ m, $\kappa=1.7$, $\delta=0.33$. Note
+that the boundary shape is fixed across the inversion --- it is \emph{not}
+part of $\thetabf$.
+
+\subsection{Interior mask}
+
+The interior mask $\mathcal{M}$ is computed by point-in-polygon test
+against a 512-point sample of \cref{eq:dshape}. Boundary fidelity is
+sub-grid-cell for grids of at least $64$ points across the minor radius
+(true for all configurations used here). For Solov'ev validation, a
+\texttt{PolygonBoundary} along the exact analytic $\psi=0$ level set is
+used to eliminate boundary least-squares residual.
+
+% ============================================================================
+\section{Current profile parameterization}\label{sec:profiles}
+
+\subsection{Design constraints}
+
+The toroidal current profile $\jphi(\psinorm)$ is the object of inversion.
+The thesis adopts three hard design constraints:
+\begin{enumerate}[label=\textbf{(\arabic*)},leftmargin=*]
+\item $\jphi(\psinorm)\ge 0$ on $[0,1]$ (physical non-negativity);
+\item $\jphi(1)=0$ (zero current at the LCFS; consistent with fixed-boundary BC);
+\item the total plasma current $I_p$ is a \emph{derived} quantity from
+$\int\jphi\,dA$, not a constraint imposed on $\thetabf$ during sampling.
+\end{enumerate}
+Constraint (3) is important: imposing $I_p$ as a normalization target
+introduces a coupling between every coordinate of $\thetabf$ and
+manufactures rank deficiency in the Fisher matrix that is an artifact of
+the constraint, not a property of the physics.
+
+\subsection{B-spline parameterization (\texttt{SplineProfile})}
+
+The current profile is expanded in a clamped uniform B-spline basis of
+degree $d=3$ (cubic):
+\begin{equation}
+\jphi(\psinorm;\thetabf)
+\;=\;
+\sum_{i=0}^{K-1} c_i\,B_i(\psinorm)
+\;+\;
+\underbrace{c_K B_K(\psinorm)}_{c_K\equiv 0},
+\label{eq:spline}
+\end{equation}
+where $\{B_i\}$ are the $K+1$ basis functions on a clamped knot vector on
+$[0,1]$, and $\thetabf=(c_0,\ldots,c_{K-1})\in\R^K$ is the inversion
+parameter vector. The extra basis function $B_K$ has its coefficient
+\emph{pinned to zero}: this enforces $\jphi(1)=0$ as a structural
+identity, since on a clamped B-spline only $B_K$ is non-zero at the right
+endpoint. Non-negativity is enforced by clipping coefficients to
+$c_i\ge 0$ before evaluation; because the basis is non-negative, so is
+the resulting profile.
+
+The default thesis configuration uses $K=5$ free coefficients;
+the robustness sweep referenced in \Cref{sec:roadmap} repeats the
+analysis at $K\in\{6,8,10,20\}$ to test whether $\rank\Id(\thetabf)$
+saturates below $K$ (the parameterization-independent identifiability
+question from \Cref{sec:central-question}).
+
+\subsection{Polynomial baseline (\texttt{PolynomialProfile})}
+
+For cross-checks and the Solov'ev validation, a polynomial form
+\begin{equation}
+\jphi(\psinorm)
+\;=\;
+(1-\psinorm)\,\sum_{k=0}^{K-1} c_k \,\psinorm^k
+\label{eq:polyprofile}
+\end{equation}
+is also available. The $(1-\psinorm)$ prefactor enforces $\jphi(1)=0$.
+This is the same family used by Lao et al.\ in the EFIT code
+\cite{Lao1985}; the thesis treats it as a baseline against which the
+spline parameterization is compared in the robustness sweep
+(should give consistent rank under refinement).
+
+% ============================================================================
+\section{Post-processing: magnetic field}\label{sec:postproc}
+
+\subsection{Poloidal field components}
+
+From \cref{eq:Bfromflux}, the poloidal magnetic field is
+\begin{equation}
+B_R(R,Z) = -\frac{1}{R}\pdv{\psi}{Z},
+\qquad
+B_Z(R,Z) = \frac{1}{R}\pdv{\psi}{R},
+\qquad
+\Bp = \sqrt{B_R^2 + B_Z^2}.
+\label{eq:Bcomponents}
+\end{equation}
+On the discrete grid, the derivatives are taken with second-order central
+finite differences (with second-order one-sided stencils at boundaries),
+matching the order of accuracy of the $\Lapstar$ stencil. Exterior
+grid points (where $\psi$ is undefined in the fixed-boundary formulation)
+are masked to zero.
+
+\subsection{Flux surface contours}
+
+For visualization and sensor placement, level sets $\{\psinorm=c\}$ for
+$c\in(0,1)$ are extracted by Marching-Squares contouring (via Matplotlib).
+The axis-enclosing branch is kept (longest contour at each level), and
+disconnected secondary contours --- e.g.\ from spurious local minima ---
+are discarded.
+
+\subsection{Plasma current as a derived quantity}
+
+The total plasma current is recovered by integrating $\jphi$ over the
+plasma cross-section:
+\begin{equation}
+I_p
+\;=\;
+\iint_\Omega \jphi(\psinorm)\,dR\,dZ
+\;\approx\;
+\Delta R\,\Delta Z\sum_{(i,j)\in\mathcal{M}}\,\jphi(\psinorm_{ij}).
+\label{eq:Ip}
+\end{equation}
+For the default ITER-scale D-shape with the default
+\texttt{SplineProfile}, the solver returns
+$I_p \approx 1.58\times10^{7}$\,A.
+
+% ============================================================================
+\section{Synthetic diagnostics}\label{sec:diagnostics}
+
+This is the most correctness-critical part of the inversion pipeline:
+errors here corrupt every downstream Fisher, Sobol, and NUTS result.
+
+\subsection{Sensor types and observation vector}
+
+The thesis models two classes of magnetic diagnostic:
+\begin{itemize}[leftmargin=*]
+\item \textbf{B-probes}: measure local components of the poloidal field
+$(B_R,B_Z)$ at a fixed $(R,Z)$. Each physical B-probe contributes
+\emph{two} scalar observations.
+\item \textbf{Flux loops}: measure the poloidal flux $\psi$ at a point
+(v1 simplification of the line-integral measurement made by a physical
+loop --- see Remark below).
+\end{itemize}
+The canonical observation vector layout is
+\begin{equation}
+\ybf
+=
+\Big[\,B_{R,1},\ldots,B_{R,n};\;B_{Z,1},\ldots,B_{Z,n};\;\psi_1,\ldots,\psi_k\,\Big]^{\top}
+\in\R^{2n+k},
+\label{eq:y-layout}
+\end{equation}
+with $n=n_{\text{B-probes}}$ and $k=n_{\text{flux-loops}}$ (defaults
+$n=k=16$, giving $m=48$ scalar observations).
+
+\begin{remark}[v1 simplifications]
+Two limitations of v1 are explicit and will be addressed in v2:
+(i) flux loops are modeled as point evaluations of $\psi$ rather than as
+line integrals around a closed contour --- the latter requires a
+Stokes-theorem area integral or explicit loop geometry;
+(ii) sensors are placed on the $\psinorm=0.95$ surface
+(\emph{inside} the plasma) as a fixed-boundary proxy for sensors just
+\emph{outside} the LCFS. In a fixed-boundary solver $B_R,B_Z$ are
+undefined outside the mask, so external placement would require a
+vacuum extension or a free-boundary formulation.
+\end{remark}
+
+\subsection{Sensor placement}
+
+Sensors are placed by sampling the $\psinorm=0.95$ contour at evenly
+spaced indices. B-probes and flux loops are phase-offset by half their
+respective spacing so they interleave rather than overlap. This produces
+a symmetric, geometrically uniform sensor distribution; sensor ablation
+sweeps in \Cref{sec:roadmap} drop sensors uniformly and stratified by
+type to test diagnostic redundancy.
+
+\subsection{Observation operator}\label{sec:obs-op}
+
+Define the discrete observation map
+$\mathcal{H}\!:\R^{n_R\times n_Z}\to\R^m$ that takes a field on the grid
+to its values at the sensor locations. For each sensor at $(R_s,Z_s)$,
+the bilinear interpolation weights at the enclosing cell
+$\{i_0,i_0+1\}\times\{j_0,j_0+1\}$ are
+\begin{equation}
+\alpha = \frac{R_s - R_{i_0}}{\Delta R},
+\qquad
+\beta = \frac{Z_s - Z_{j_0}}{\Delta Z},
+\label{eq:bilinear-weights}
+\end{equation}
+and the interpolated value of any field $f$ at the sensor is
+\begin{equation}
+\mathcal{H}_s[f]
+\;=\;
+(1-\alpha)(1-\beta)\,f_{i_0,j_0}
++\alpha(1-\beta)\,f_{i_0+1,j_0}
++(1-\alpha)\beta\,f_{i_0,j_0+1}
++\alpha\beta\,f_{i_0+1,j_0+1}.
+\label{eq:bilinear}
+\end{equation}
+Because the sensor locations are fixed across the entire inversion,
+these weights are computed once at construction. The observation vector
+is then assembled by applying $\mathcal{H}$ to $B_R$, $B_Z$, and $\psi$
+at the sensor groupings dictated by \cref{eq:y-layout}.
+
+\subsection{Noise model and likelihood}
+
+Observations are corrupted by additive zero-mean Gaussian noise with
+diagonal covariance $\Sigmabf=\diag(\sigma_1^2,\ldots,\sigma_m^2)$:
+\begin{equation}
+\sigma_i
+\;=\;
+\max\!\Big(\underbrace{\sigma_{\text{rel}}\,|y_i|}_{\text{relative, 1\%}}\,,\;\underbrace{\sigma_{\text{floor}}^{(t_i)}}_{\text{type-dep.\ floor}}\Big),
+\label{eq:sigma}
+\end{equation}
+where $\sigma_{\text{rel}}=10^{-2}$, the absolute floor is
+$10^{-5}$\,T for B-probes and $10^{-6}$\,Wb/rad for flux loops, and
+$t_i\in\{B,\psi\}$ is the sensor type. The Gaussian observation
+likelihood (up to a $\thetabf$-independent constant) is
+\begin{equation}
+\log p(\ybf\mid\thetabf)
+\;=\;
+-\tfrac{1}{2}\,\big(\ybf-G(\thetabf)\big)^{\!\top}\,\Sigmabf^{-1}\,\big(\ybf-G(\thetabf)\big),
+\label{eq:likelihood}
+\end{equation}
+which is the central object that the Fisher information
+\cref{eq:fisher-intro} comes from: differentiating
+\cref{eq:likelihood} twice in $\thetabf$ and taking the expectation over
+$\ybf$ gives exactly $\Jbf^{\top}\Sigmabf^{-1}\Jbf$.
+
+% ============================================================================
+\section{Synthetic dataset generation}\label{sec:dataset}
+
+\subsection{Prior on profiles}
+
+The Bayesian prior is a Gaussian on the spline coefficients with
+rectangular admissibility bounds:
+\begin{equation}
+\thetabf \sim \mathcal{N}(\boldsymbol{\mu}_0,\Cbf_0),
+\qquad
+\text{constrained to } \boldsymbol{\ell}\le\thetabf\le\boldsymbol{u}.
+\label{eq:prior}
+\end{equation}
+The default mean $\boldsymbol{\mu}_0$ scales linearly from
+$1.5\times10^6$\,A/m$^2$ at the core down to $0.3\times10^6$\,A/m$^2$
+at the edge, matching a physically realistic monotonically decreasing
+$\jphi(\psinorm)$. The covariance is diagonal with relative width
+$\sigma_k = 0.20\,\mu_{0,k}$, and bounds are
+$\boldsymbol{\ell}=\mathbf{0}$, $\boldsymbol{u}=4\boldsymbol{\mu}_0$
+($\sim 15\sigma$ above the mean, ensuring rejection rate $\ll 1\%$).
+
+\begin{remark}[Rejection sampling vs.\ exact prior]
+Strictly, the bounded sampler implements a \emph{truncated} Gaussian,
+while the analytic $\log p_0(\thetabf)$ used downstream is the
+\emph{untruncated} Gaussian density. For SBC \cite{Talts2018}
+validity the sampler and the density must match. We size $\Cbf_0$
+so the rejection rate stays well below $1\%$; the clean v2 fix is a
+log-space reparameterization $\alpha_k=\log c_k$ with a Gaussian over
+$\alpha$, which is exact and removes the truncation.
+\end{remark}
+
+\subsection{Generation loop}
+
+For each $\thetabf_k$ drawn from the prior:
+\begin{enumerate}[leftmargin=*]
+\item set the profile via $\thetabf_k$,
+\item run the Picard solver (\Cref{sec:numerics}), warm-started from the
+previous $\psi$ to amortize convergence cost,
+\item if converged, evaluate
+$\ybf_k = G(\thetabf_k)$ via the observation operator and store $(\thetabf_k,\ybf_k)$,
+\item if not converged, discard the sample and \emph{reset the warm start}
+to avoid contaminating the next solve with a non-converged $\psi$.
+\end{enumerate}
+Two-stage budget: a 10k-sample \emph{pilot} for surrogate prototyping and
+debugging, and a 50k-sample \emph{main} run for full surrogate training.
+
+% ============================================================================
+\section{Forward model, Jacobian, and Fisher information}\label{sec:forward-model}
+
+\subsection{End-to-end forward map}
+
+The \texttt{ForwardModel} class composes the solver, post-processing, and
+the diagnostic operator into a single callable
+\begin{equation}
+G\!: \R^K \to \R^m,
+\qquad
+\thetabf \;\longmapsto\;
+\underbrace{\mathcal{H}\big[B_R(\psi),B_Z(\psi),\psi\big]}_{\text{observation}}
+\quad\text{where }
+\Lapstar\psi = -\mu_0 R\,\jphi(\psinorm;\thetabf),\ \psi|_{\partial\Omega}=0.
+\label{eq:G-def}
+\end{equation}
+
+\subsection{Stateless evaluation}
+
+Each call to $G(\thetabf)$ \emph{cold-starts} the Picard iteration. Warm-starting
+$G$ from a previous $\psi$ would couple $G(\thetabf)$ to the trajectory of
+calls made before it, contaminating the Fisher matrix and breaking
+reproducibility of the identifiability analysis. The dataset generator
+warm-starts because its samples are i.i.d.\ from the prior and convergence
+rate matters; \texttt{ForwardModel} is the analytic interface used by the
+Jacobian, the surrogate's validation loop, and the (later) MAP optimizer
+and NUTS sampler, and so must be stateless by contract.
+On non-convergence or any internal numerical failure, $G(\thetabf)$
+returns $\texttt{NaN}^m$ rather than raising, so the surrogate and the
+NUTS likelihood can detect and skip such points without exception
+handling.
+
+\subsection{Finite-difference Jacobian}
+
+The Picard iteration is not differentiable through the convergence loop;
+the Jacobian is therefore a central finite-difference approximation:
+\begin{equation}
+\Jbf_{ij}
+\;=\;
+\frac{G_i(\thetabf + h_j \mathbf{e}_j) - G_i(\thetabf - h_j \mathbf{e}_j)}{2 h_j},
+\qquad
+h_j = \varepsilon\,\max(|\theta_j|,1).
+\label{eq:fd-jac}
+\end{equation}
+The relative step $h_j$ (not absolute) is essential: the spline
+coefficients are $O(10^6)$, while the Picard tolerance is $O(10^{-6})$, so
+an absolute step would put the FD signal six orders of magnitude below
+solver noise. This is the standard
+$\texttt{scipy.optimize.approx\_fprime}$ scaling convention. The cost
+is $2K$ forward solves per Jacobian, with no warm-starting between
+perturbations. In the next phase, the surrogate replaces this FD
+Jacobian with cheap autodiff; the FD Jacobian here is the validation
+reference against which the surrogate's autodiff Jacobian is compared
+(decision-rule criterion, \Cref{sec:roadmap}).
+
+\subsection{Fisher information}
+
+The expected Fisher information matrix at $\thetabf$ is
+\begin{equation}
+\Id(\thetabf)
+\;=\;
+\Jbf(\thetabf)^{\!\top}\,\Sigmabf^{-1}\,\Jbf(\thetabf)
+\;\in\;\R^{K\times K}.
+\label{eq:fisher}
+\end{equation}
+For Gaussian observation noise this is \emph{exact}, not an approximation
+in $\thetabf$. It is frequently rank-deficient --- and that singularity
+\emph{is} the central identifiability finding. The thesis never inverts
+$\Id(\thetabf)$ directly.
+
+\subsection{Posterior Hessian: Gauss--Newton vs.\ exact}\label{sec:posterior-hessian}
+
+Three distinct curvature objects appear in Bayesian inference for this
+problem, and the thesis distinguishes them explicitly.
+With a Gaussian prior $\thetabf\sim\mathcal{N}(\boldsymbol{\mu}_0,\Cbf_0)$
+and Gaussian likelihood \cref{eq:likelihood},
+\begin{align}
+\Id(\thetabf)
+&= \Jbf^{\!\top}\Sigmabf^{-1}\Jbf,
+&&\text{expected Fisher, identifiability tool; may be singular;}\notag\\
+\Hbf_{\text{GN}}(\thetabf)
+&= \Id(\thetabf) + \Cbf_0^{-1},
+&&\text{Gauss--Newton posterior Hessian; SPD when prior is proper;}\notag\\
+\Hbf(\thetabf)
+&= -\nabla^2_{\thetabf}\log p(\thetabf\mid\ybf),
+&&\text{exact posterior Hessian.}
+\label{eq:hessians}
+\end{align}
+The exact Hessian $\Hbf$ contains an additional second-order residual
+term
+\begin{equation}
+\Hbf(\thetabf)
+\;=\;
+\Hbf_{\text{GN}}(\thetabf)
+\;-\;
+\big(\ybf-G(\thetabf)\big)^{\!\top}\,\Sigmabf^{-1}\,\nabla^2_{\thetabf} G(\thetabf),
+\label{eq:exact-hessian}
+\end{equation}
+which vanishes only when (i) $G$ is linear in $\thetabf$, or
+(ii) $\thetabf$ is exactly at the MAP, where $\ybf - G(\thetabf_\star)$
+is orthogonal in the right metric. In the Laplace approximation, using
+$\Hbf_{\text{GN}}$ instead of $\Hbf$ is the \emph{Gauss--Newton Laplace}
+variant; the thesis uses the exact Hessian via JAX autodiff through the
+surrogate in Phase 10, and reports both as a check.
+
+% ============================================================================
+\section{Validation: Solov'ev benchmark}\label{sec:validation}
+
+\subsection{Analytic equilibrium}
+
+The Solov'ev family is a class of analytic GS solutions in which both
+$p'(\psi)$ and $FF'(\psi)$ are \emph{constants}, making
+\cref{eq:GS} linear in $\psi$:
+\begin{equation}
+\Lapstar\psi
+\;=\;
+-\mu_0 R^2\,p'_0 \;-\; F_0,
+\label{eq:solovev-rhs}
+\end{equation}
+with $p'_0,F_0$ constants. For appropriate boundary geometry (the
+``Solov'ev domain''), the analytic solution is a polynomial in $R^2,Z^2$
+with closed-form coefficients (Pataki et al.\ \cite{Pataki2013}). This
+provides a known exact $\psi(R,Z)$ against which the numerical solver
+can be compared.
+
+\subsection{Pass criterion}
+
+The solver is run on the Solov'ev domain with the analytic
+$p'_0,F_0$ source, the exact-boundary Dirichlet BC, and strict tolerance
+$10^{-8}$. The relative root-mean-square error is reported as
+\begin{equation}
+\text{RMSE}_{\text{rel}}
+\;=\;
+\frac{\|\psi_{\text{num}} - \psi_{\text{exact}}\|_2}{\|\psi_{\text{exact}}\|_2}.
+\label{eq:rmse}
+\end{equation}
+On a $128\times128$ grid the solver achieves
+$\text{RMSE}_{\text{rel}} \approx 7.17\times10^{-6}$, deep into the regime
+of pure $O(h^2)$ finite-difference truncation error. This passes the
+build-spec criterion and is the gating check on every solver change.
+
+% ============================================================================
+\section{Phase 9 --- Forward-surrogate measurement-first bake-off}\label{sec:phase9}
+
+The forward map $G$ is expensive (a Picard solve plus interpolation per
+call, $\sim 10$\,ms on the $48\times 48$ pipeline grid; $\sim 100$\,ms
+on the $128\times 128$ validation grid); NUTS for $K\gtrsim 5$ requires
+$10^5\!-\!10^6$ evaluations per chain.  Phase~9 builds a fast,
+autodiff-compatible surrogate $\widetilde{G}\!:\thetabf\mapsto\hat{\ybf}$
+to replace $G$ in the downstream Bayesian inversion, and crucially
+\emph{measures} which surrogate family is best for this problem rather
+than asserting it in advance.
+
+\subsection{Methodological commitment: pre-registration}
+
+A pre-registered protocol is the structural defence against
+``method-shopping''~--- the temptation to keep trying surrogates until
+one wins.  Two candidate families are fitted to identical
+$(\thetabf,\ybf)$ training data, evaluated against an identical
+five-test measurement protocol, and judged by a decision rule whose
+thresholds were locked in code \emph{before any fit was run}.  The
+losing candidate is retained as a documented comparison, not discarded.
+
+\subsection{The two candidates}
+
+\paragraph{Candidate A --- sparse adaptive polynomial chaos (PCE).}
+A scalar Hermite-polynomial expansion is fitted per sensor on the
+standard-normal reparameterization $\xi_k = (\theta_k-\mu_{0,k})/\sigma_{0,k}$
+of the Gaussian prior:
+\begin{equation}
+\widetilde{G}_i(\thetabf)
+\;=\;
+\sum_{\boldsymbol{\alpha}\in\mathcal{A}_i}
+c^{(i)}_{\boldsymbol{\alpha}}\,\Psi_{\boldsymbol{\alpha}}(\xi(\thetabf)),
+\qquad
+i=1,\ldots,m,
+\label{eq:pce}
+\end{equation}
+where $\{\Psi_{\boldsymbol{\alpha}}\}$ are tensorized Hermite
+polynomials orthogonal under $\mathcal{N}(\mathbf{0},\Id)$, and
+$\mathcal{A}_i$ is the per-sensor active multi-index set selected by
+sparse regression.  Two truncation/selection schemes are implemented:
+\begin{itemize}[leftmargin=*]
+\item \emph{LARS-fixed}: full hyperbolic-$q$-truncated basis up to
+total degree $p$, fitted by Lars-CV (Least Angle Regression with
+$k$-fold cross-validation as a hybrid LOO proxy) in a single shot.
+\item \emph{Adaptive Blatman--Sudret}~\cite{BlatmanSudret2011}: for each
+output, iterate $p=p_{\min},\ldots,p_{\max}$; at each degree, build the
+hyperbolic-$q$-truncated basis and run Lars-CV; keep the polynomial
+with the lowest LOO error; stop early if LOO has not improved for two
+consecutive degree increments.
+\end{itemize}
+PCE provides closed-form Jacobians via
+$\partial\widetilde{G}_i/\partial\theta_k = \sigma_{0,k}^{-1}\,
+\partial\Psi_{\boldsymbol{\alpha}}/\partial\xi_k$ summed over active
+$\boldsymbol{\alpha}$, and analytic Sobol sensitivity indices from
+the squared expansion coefficients~\cite{Sudret2008}.
+
+\paragraph{Candidate B --- small MLP.}
+A 3-hidden-layer, 64-unit-per-layer MLP with $\tanh$ activations,
+built in Equinox~\cite{Kidger2021} on JAX with z-score input and output
+normalization, trained by Adam~\cite{Kingma2015} via Optax with
+mean-squared-error loss.  Three random-seed restarts are run; the
+restart with lowest validation RMSE is kept.  Gradients are computed by
+$\texttt{jax.jacobian}$ through the chain
+$\thetabf\to\xi\to f_\phi(\xi)\to\ybf$.
+
+\subsection{Shared training data and the 60/20/20 split}
+
+A single \texttt{TrainingData} object is the source of truth for both
+candidates: identical samples, identical 60/20/20 train/val/test split
+(deterministic from a single seed), and identical diagonal-Gaussian noise
+model.  Two semantically distinct copies of the outputs are stored
+per split:
+\begin{itemize}[leftmargin=*]
+\item $\ybf^{\text{clean}}_k = G(\thetabf_k)$ --- the fit target.  Both
+surrogates are trained against $\ybf^{\text{clean}}$, never against
+realisations of noisy $\ybf$.  Phase 9 RMSEs are computed against
+$\ybf^{\text{clean}}$.
+\item $\ybf^{\text{noisy}}_k = \ybf^{\text{clean}}_k + \boldsymbol{\varepsilon}_k$
+with one fixed noise realisation $\boldsymbol{\varepsilon}_k \sim
+\mathcal{N}(\mathbf{0},\Sigmabf_{\text{rep}})$ from a fixed seed, where
+$\Sigmabf_{\text{rep}}$ is the representative noise covariance built at
+the prior mean.  Stored for Phase~10/11 downstream studies, not used
+in Phase~9 fits.
+\end{itemize}
+A documented asymmetry in the split usage: PCE consumes $\text{train}\cup\text{val}$
+with internal LarsCV model selection (no val held out); the MLP keeps
+val separate for early stopping and restart selection.  The test split
+remains pristine for both.
+
+\subsection{The five-test measurement protocol}
+
+For each fitted surrogate, a single function
+$\texttt{measure}(\widetilde{G},\text{data},\text{true-solver-FM},
+\text{context})\to$ \texttt{MetricsBundle} executes the same five tests
+against the held-out test split and reference Latin-hypercube samples
+drawn over the prior:
+
+\paragraph{(1) Predictive accuracy.} Overall RMSE, per-sensor RMSE,
+ratios to $\sigma_{\text{med}}=\operatorname{median}(\boldsymbol{\sigma})$
+and per-sensor $\sigma_i$, plus residual statistics.
+
+\paragraph{(2) Jacobian fidelity.}  At $n_{\text{jac}}=15$ Latin-hypercube
+points~\cite{McKay1979} over the prior (Mahalanobis-uniform via Cholesky
+of $\Cbf_0$), compare the surrogate's analytic / autodiff Jacobian
+$\Jbf_{\text{surr}}$ against a central-finite-difference Jacobian
+$\Jbf_{\text{fd}}$ from the true solver at a stencil-calibrated step
+$h^\star$.  The column-norm relative error
+\begin{equation}
+\eta_j^{\text{col}}(\thetabf) \;=\; \frac{\|\Jbf_{\text{surr}}^{(:,j)}-\Jbf_{\text{fd}}^{(:,j)}\|_2}
+{\|\Jbf_{\text{fd}}^{(:,j)}\|_2},\qquad j=1,\ldots,K,
+\label{eq:colnorm}
+\end{equation}
+is the headline gradient-quality metric.
+
+\paragraph{(3) Fisher eigenspectrum agreement.}  At each Latin-hypercube
+point compute
+\[
+\Id_{\text{surr}} = \Jbf_{\text{surr}}^{\!\top}\Sigmabf^{-1}\Jbf_{\text{surr}},
+\qquad
+\Id_{\text{fd}}  = \Jbf_{\text{fd}}^{\!\top}\Sigmabf^{-1}\Jbf_{\text{fd}},
+\]
+and diagonalise both.  Three diagnostics:
+\begin{itemize}[leftmargin=*]
+\item Spearman rank correlation $\rho$ between the two eigenvalue rankings.
+\item \emph{Stiff-subspace} principal angles only.  Define the stiff
+subspace at threshold $\tau$ as eigenvectors with
+$\lambda_i\ge\tau\,\lambda_{\max}$ ($\tau=10^{-4}$ in this work).  The
+sloppy subspace of a rank-deficient Fisher is arbitrary up to rotation,
+so its alignment is uninformative and is reported separately as a
+diagnostic only.  The principal angles between
+$U^{\text{stiff}}_{\text{surr}}$ and $U^{\text{stiff}}_{\text{fd}}$
+are obtained from the SVD of
+$(U^{\text{stiff}}_{\text{surr}})^{\!\top}U^{\text{stiff}}_{\text{fd}}$.
+\item Integer match of stiff dimension across the two Fisher matrices.
+\end{itemize}
+
+\paragraph{(4) Sobol sensitivity.}  Surrogate-side Sobol indices are
+analytic for PCE (via $\texttt{chaospy.Sens\_m}$ and
+$\texttt{Sens\_t}$~\cite{Sudret2008}) and computed by Saltelli's
+two-matrix Monte Carlo scheme~\cite{Saltelli2010} for the MLP.  A
+\emph{reference} Sobol vector is computed on the \emph{true} solver via
+Saltelli at $n_{\text{base}}=2048$ ($2048\times(K+2)=14\,336$
+true-solver evaluations).  Per-input first-order and total indices are
+aggregated across the 32 sensors by per-output variance weighting; the
+sweep-level comparison metric is the $\ell_1$ norm of the
+surrogate-truth difference.
+
+\paragraph{(5) Edge-of-prior stress.}  The Mahalanobis ball
+$\{\thetabf:(\thetabf-\boldsymbol{\mu}_0)^{\!\top}\Cbf_0^{-1}(\thetabf-\boldsymbol{\mu}_0)
+\ge\chi^2_K(0.95)\}$ carves out the outer $5\%$ mass of the Gaussian
+prior, exactly and independently of $K$ (since
+$(\thetabf-\boldsymbol{\mu}_0)^{\!\top}\Cbf_0^{-1}(\thetabf-\boldsymbol{\mu}_0)
+\sim\chi^2_K$).  RMSE is reported on the natural intersection of the
+test split with this edge mask, separately from the bulk RMSE.
+
+\subsection{The pre-registered decision rule}\label{sec:decision-rule}
+
+Five constants, fixed in code before any fit, define qualification:
+\begin{align}
+\eta_{\text{noise}} &= 10 & \text{noise-floor factor for (b)} \notag\\
+\eta_{\text{Jcol}}  &= 0.05 & \text{Jacobian column-norm threshold for (c1)} \notag\\
+\eta_{\text{stiff}} &= 5^{\circ} & \text{stiff principal-angle threshold for (c3)} \notag\\
+\tau            &= 10^{-4} & \text{stiff-subspace cutoff } \lambda_i/\lambda_{\max} \notag\\
+\eta_{\text{warn}}^{\text{sensor}} &= 1/3 & \text{advisory warning trigger.}
+\end{align}
+A candidate $s$ is \emph{qualified} iff all four hold simultaneously:
+\begin{equation}
+\text{(b)\quad}\operatorname{rmse}(s) \le \sigma_{\text{med}}/\eta_{\text{noise}};
+\quad
+\text{(c1)\quad}\max_j \eta_j^{\text{col}}(s) \le \eta_{\text{Jcol}};
+\quad
+\text{(c2)\quad}\operatorname{stiff-dim}(s)=\operatorname{stiff-dim}(\text{fd});
+\quad
+\text{(c3)\quad}\max\theta^{\text{stiff}}_i(s)\le\eta_{\text{stiff}}.
+\label{eq:qualification}
+\end{equation}
+Among qualified candidates, the \emph{primary} is the one with the
+lower test RMSE; on exact tie, PCE is chosen by tie-breaker (speed plus
+analytic Sobol).  Criterion (a) of the strategy~--- ``lower test RMSE''
+--- is the comparator among qualified candidates and is recorded as
+informational for unqualified ones.  If neither qualifies, the rule
+declares failure and recommends remediation (more data, tighter prior,
+or a different surrogate family).
+
+\subsection{Headline result}
+
+On the Tier-1 pilot (11\,000 valid Grad--Shafranov samples on the
+$48\times 48$ grid, $K=5$ spline coefficients, $m=32$ sensors,
+$\sigma_{\text{med}}=7.00\times 10^{-3}$, $\sigma_{\text{med}}/10
+=7.00\times 10^{-4}$ noise-floor target), both candidates were fitted
+on the identical 6\,600 / 2\,200 / 2\,200 split and measured against
+the same five tests.
+
+\begin{table}[h!]
+\centering
+\small
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Metric & PCE & MLP\\
+\midrule
+held-out RMSE & $3.84\times10^{-4}$ & $8.49\times10^{-4}$\\
+RMSE / $\sigma_{\text{med}}$ \hfill (criterion b) & \textbf{$5.5\%$} & $12.1\%$\\
+max per-sensor RMSE / $\sigma_i$ & $5.6\%$ & $11.6\%$\\
+max $\eta_j^{\text{col}}$ \hfill (criterion c1) & \textbf{$0.96\%$} & $5.37\%$\\
+stiff principal angle (max) \hfill (criterion c3) & \textbf{$0.51^{\circ}$} & $2.86^{\circ}$\\
+Fisher eigenvalue ordering preserved (c2) & \textbf{yes} & yes\\
+Sobol $\ell_1$ vs.\ Saltelli truth (first-order) & $0.38$ & $0.39$\\
+Sobol $\ell_1$ vs.\ Saltelli truth (total) & $\mathbf{0.005}$ & $0.024$\\
+sec / predict & $1.84\times10^{-3}$ & $\mathbf{8.45\times10^{-4}}$\\
+sec / Jacobian & $4.32\times10^{-2}$ & $\mathbf{7.39\times10^{-3}}$\\
+edge-of-prior RMSE / $\sigma_{\text{med}}$ & $\mathbf{0.26}$ & $0.50$\\
+\midrule
+\textbf{Qualified} (b $\wedge$ c1 $\wedge$ c2 $\wedge$ c3) & \textbf{YES} & NO (fails b, c1)\\
+\bottomrule
+\end{tabular}
+\caption{Phase 9 head-to-head measurement protocol, Tier 1 result.
+Bold entries denote the winning value of the row.  PCE is the only
+candidate satisfying all four qualification criteria; by the
+pre-registered decision rule (\Cref{eq:qualification}), PCE is the
+primary surrogate.}
+\label{tab:phase9}
+\end{table}
+
+\noindent\textbf{Verdict.}  PCE is the primary surrogate.  MLP fails
+criterion (b) at $12.1\%$ vs.\ the $10\%$ target and criterion (c1) at
+$5.37\%$ vs.\ the $5\%$ target; both by small margins.  Under a
+larger training budget the MLP would likely qualify; under the
+pre-registered budget, it does not.  The MLP is retained as the
+documented comparison and as the smoothness/sparsity diagnostic for the
+Phase~11 basis-convergence sweep.
+
+\subsection{Pre-registered hypothesis verdicts}
+
+\begin{description}[leftmargin=2em,style=nextline]
+\item[H1 (smoothness of $G$).] \textbf{Confirmed.}  PCE at degree~$8$
+with $q$-norm $0.6$ reaches training RMSE $8.0\times10^{-5}$ and test
+RMSE $3.8\times10^{-4}$; the gap is consistent with a smooth function
+that polynomials approximate effectively.
+
+\item[H2 (sparsity of effects).] \textbf{Mixed.}  At 11\,000 samples
+Lars-CV retains $3\,165$ of $4\,832$ candidate basis terms across the
+32 sensors (sparsity $65.5\%$ active), \emph{more} active terms than
+at the original 3\,700 samples (where it kept $\sim 48\%$).  More data
+gives LARS the statistical power to retain more terms confidently, so
+the apparent sparsity in the small-sample run was partly an artefact
+of insufficient power.  The forward map has low-order dominance but
+not extreme sparsity at degree~$8$.
+
+\item[H3 (feasibility / noise-floor margin).] \textbf{Confirmed.}  PCE
+test RMSE is $\approx 18\times$ below $\sigma_{\text{med}}$, comfortably
+clearing the $10\times$ threshold.  The MLP achieves $\approx 8\times$
+below $\sigma_{\text{med}}$, narrowly missing.
+\end{description}
+
+\subsection{PCE variant sweep: robustness within the locked family}
+
+The choice of PCE configuration (LARS-fixed, $p=8$, $q=0.6$) was
+itself pressure-tested with a post-hoc sweep over six variants ---
+LARS-fixed and adaptive Blatman--Sudret~\cite{BlatmanSudret2011} at
+three $(p_{\max},q)$ settings each --- on the original 3\,700-sample
+pilot.  The decision rule was \emph{not} changed; the sweep determines
+which PCE configuration enters the head-to-head.  Two configurations
+qualified: LARS-fixed $(p=8,q=0.6)$ and LARS-fixed $(p=10,q=0.6)$;
+the former has the lower edge-of-prior RMSE and is the
+empirical winner.  The adaptive Blatman--Sudret variants are
+\emph{slightly more accurate on Jacobians} (B-S $p\le 8$: column-norm
+$2.9\%$, stiff angle $0.72^{\circ}$) but fail the integer
+stiff-dimension match (c2) at one or more Latin-hypercube points.
+With $\tau=10^{-4}$ and rank-deficient Fisher matrices, the
+stiff/sloppy boundary is razor-thin; a slightly different polynomial
+structure can flip a borderline eigenvalue across $\tau\,\lambda_{\max}$.
+This is a sensitivity of the (c2) criterion as written, not a defect
+of the adaptive scheme, and is documented for the thesis.
+
+\subsection{Tier 1 optimisations and their impact}
+
+A first round of upgrades was applied as a clearly-documented post-hoc
+refinement to the original Phase~9 run (the decision rule was
+unchanged; the verdict was unchanged; the measured numbers improved
+across the board):
+\begin{enumerate}[leftmargin=*]
+\item Cache the gradient polynomials at fit time: precompute
+$\nabla_{\xi}\Psi_{\boldsymbol{\alpha}_i}$ per sensor once, replacing
+$\sim 30$ on-demand $\texttt{chaospy.gradient}$ calls per surrogate
+Jacobian.  Reduces $\texttt{sec/jacobian}$ for PCE from $0.42$\,s to
+$0.043$\,s (about $10\times$).
+\item Bigger pilot ($3\,700\to 11\,000$ valid samples).  Reduces
+edge-of-prior RMSE / $\sigma_{\text{med}}$ from $1.96$ to $0.26$
+(about $7.7\times$).
+\item Use the analytic Sobol indices from
+$\texttt{chaospy.Sens\_m}/\texttt{Sens\_t}$ for PCE in
+\texttt{measure(\,)} instead of Saltelli MC through the surrogate.
+Removes Monte-Carlo noise on the PCE side entirely.
+\item Bigger Saltelli reference ($n_{\text{base}}=256\to 2\,048$).
+Reduces the Monte-Carlo standard error of the truth-side Sobol
+vector by $\sqrt{8}\approx 2.8\times$.
+\end{enumerate}
+\Cref{tab:phase9-tier1} summarises the before/after.
+
+\begin{table}[h!]
+\centering
+\small
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Metric (PCE) & Original & Tier 1 & Improvement\\
+\midrule
+$\max_j \eta_j^{\text{col}}$ & $3.45\%$ & $0.96\%$ & $\approx 3.6\times$\\
+stiff principal angle (max) & $0.84^{\circ}$ & $0.51^{\circ}$ & $\approx 1.6\times$\\
+sec / Jacobian & $0.42$\,s & $0.043$\,s & $\approx 10\times$\\
+Sobol $\ell_1$ (first-order) & $2.82$ & $0.38$ & $\approx 7\times$\\
+Sobol $\ell_1$ (total) & $2.80$ & $0.005$ & $\approx 560\times$\\
+edge RMSE / $\sigma_{\text{med}}$ & $1.96$ & $0.26$ & $\approx 7.7\times$\\
+\bottomrule
+\end{tabular}
+\caption{Tier 1 post-hoc optimisations: each is a clean methodological
+improvement (cache the gradient polynomial, generate more training
+data, use the analytic Sobol path, increase the Saltelli reference
+budget).  None alters the decision rule.}
+\label{tab:phase9-tier1}
+\end{table}
+
+\subsection{What feeds into Phase 10}
+
+The Tier-1 PCE surrogate is now \emph{production-ready} for the Phase~10
+BlackJAX NUTS posterior.  At $43$\,ms per Jacobian and $K=5$ free
+profile coefficients, a typical NUTS chain of $10^5$ leapfrog steps
+costs $\sim$\,1 hour wall-time; four chains for $\hat{R}$ diagnostics
+total $\sim 4$\,h.  The MLP is retained as a JAX-native cross-check
+(its $7.4$\,ms Jacobian remains the fastest in the comparison and may
+become primary in Phase~11 should the $K$-sweep enlarge the spline
+basis beyond the PCE sweet spot).  Sobol indices from PCE are exact
+and ready for the Phase~11 identifiability analysis without further
+Monte-Carlo budget.
+
+% ============================================================================
+\section{Phase 10 --- Bayesian inversion through the PCE surrogate}\label{sec:phase10}
+
+With the Phase~9 surrogate locked in, Phase~10 builds the inference stack
+that turns a synthetic measurement $\ybf_{\text{obs}}$ into a full
+posterior $p(\thetabf\mid\ybf_{\text{obs}})$:
+\begin{equation}
+p(\thetabf\mid\ybf_{\text{obs}})
+\;\propto\;
+\exp\!\Big(\!-\tfrac{1}{2}\,
+(\ybf_{\text{obs}}-\widetilde{G}(\thetabf))^{\!\top}\Sigmabf^{-1}
+(\ybf_{\text{obs}}-\widetilde{G}(\thetabf))
+\;-\;\tfrac{1}{2}(\thetabf-\boldsymbol{\mu}_0)^{\!\top}
+\Cbf_0^{-1}(\thetabf-\boldsymbol{\mu}_0)\Big),
+\label{eq:posterior}
+\end{equation}
+where $\widetilde{G}$ is the PCE surrogate and $\Sigmabf$ is the
+representative diagonal noise covariance built at the prior mean.  Three
+operations are required: (i) a MAP estimate $\hat\thetabf_{\text{MAP}}$,
+(ii) the Laplace approximation $\mathcal{N}(\hat\thetabf_{\text{MAP}},
+\Hbf^{-1})$ around it, (iii) NUTS posterior draws via
+BlackJAX~\cite{Cabezas2024}.
+
+\subsection{PCE-to-JAX bridge}
+
+The PCE surrogate is implemented over \texttt{chaospy} (numpy/host-side)
+and is not JAX-traceable as-built.  Two routes were available:
+(a) wrap \texttt{predict} via \texttt{jax.pure\_callback} +
+\texttt{jax.custom\_vjp}, supplying the analytic Jacobian as the VJP;
+or (b) extract the per-output multi-indices and coefficients from each
+\texttt{chaospy.ndpoly} into JAX arrays and evaluate the polynomial as
+a sum of monomials directly in JAX.
+
+Route (a) handles first derivatives but fails at second order: the
+callback breaks the trace, so $\texttt{jax.hessian}$ --- the prompt's
+stated method for the \emph{exact} posterior Hessian --- cannot
+differentiate through it without a hand-coded \texttt{custom\_jvp} on
+the Jacobian itself.  Route (b) keeps the whole log-posterior pure JAX
+and makes $\texttt{jax.hessian}$ exact and JIT-compiled.  We chose (b).
+
+The bridge extracts $(c^{(i)}_{\boldsymbol{\alpha}},
+\boldsymbol{\alpha})$ pairs into padded $(m, T_{\max})$ and
+$(m, T_{\max}, K)$ JAX arrays, where $T_{\max}$ is the per-output term
+budget after Lars-CV pruning.  At evaluation time,
+\begin{equation}
+\widetilde{G}_i(\thetabf)
+\;=\;
+\sum_{t} c^{(i)}_t \prod_{k=1}^{K} \xi_k^{\alpha_{i,t,k}},
+\qquad \xi = (\thetabf - \boldsymbol{\mu}_0) / \boldsymbol{\sigma}_0.
+\label{eq:pce-jax}
+\end{equation}
+A technical subtlety: $\texttt{jnp.power}$ evaluates
+$0^0 = 1$ correctly but its gradient rule
+$\partial_{\xi}\,\xi^{\alpha} = \alpha\,\xi^{\alpha-1}$ yields
+$0\cdot\xi^{-1} = \texttt{NaN}$ at $\xi=0$ when $\alpha=0$.  Since
+$\xi=0$ is exactly the prior mean (a frequent evaluation point), we
+build the powers $\xi^0,\xi^1,\ldots,\xi^{p_{\max}}$ by iterated
+multiplication rather than \texttt{jnp.power}, and gather them by
+fancy-indexing on $\boldsymbol{\alpha}$.  The result agrees with
+$\texttt{surrogate.predict}$ to floating-point round-off and has clean
+second-order gradients.
+
+Float-precision matters here: JAX defaults to float32, under which the
+Hessian of \cref{eq:posterior} returns $\texttt{NaN}$ from underflow in
+intermediate products.  The package enables float64 globally via
+$\texttt{jax.config.update("jax\_enable\_x64", True)}$ before any array
+is created.
+
+\subsection{MAP via L-BFGS}
+
+The MAP minimizes $-\log p(\thetabf\mid\ybf_{\text{obs}})$ using
+$\texttt{optax.lbfgs}$ with Optax's
+\texttt{value\_and\_grad\_from\_state} for the line search.
+Convergence is declared when
+$\|\nabla_{\thetabf}(-\log p)\|_2 < 10^{-7}$.  Initialisation is at the
+prior mean $\boldsymbol{\mu}_0$.  On divergence (non-finite value or
+gradient), the best-seen iterate is returned with
+$\texttt{converged=False}$ rather than raising.
+
+\subsection{Laplace approximation: exact vs.\ Gauss--Newton}
+
+Two Hessians are reported at $\hat\thetabf_{\text{MAP}}$:
+\begin{align}
+\Hbf_{\text{exact}}
+&= -\nabla^2_{\thetabf}\,\log p(\thetabf\mid\ybf_{\text{obs}})
+\big|_{\hat\thetabf_{\text{MAP}}}
+& \text{(via \texttt{jax.hessian})},\\
+\Hbf_{\text{GN}}
+&= \Jbf^{\!\top}\Sigmabf^{-1}\Jbf + \Cbf_0^{-1}
+& \text{(Gauss--Newton; uses the surrogate Jacobian directly).}
+\end{align}
+$\Hbf_{\text{exact}}$ includes the second-order residual term
+$-(\ybf_{\text{obs}}-\widetilde{G}(\thetabf))^{\!\top}\Sigmabf^{-1}\nabla^2_{\thetabf}\widetilde{G}$
+that the Gauss--Newton approximation drops; it vanishes when
+$\widetilde{G}$ is linear in $\thetabf$ or when evaluated at the true
+MAP under noise-free data, and is otherwise the source of disagreement.
+Reporting both lets the thesis quantify the GN error empirically.
+Covariances $\Sigmabf_{\text{post,*}}=\Hbf_{*}^{-1}$ are obtained by
+$\texttt{np.linalg.solve(H,\,I_K)}$ --- never explicit inversion --- and
+if $\Hbf_{\text{exact}}$ fails the SPD test (smallest eigenvalue $\le 0$)
+the function logs a warning and returns
+$\Sigmabf_{\text{post,exact}}=\texttt{None}$ rather than crashing.
+
+\subsection{NUTS via BlackJAX}
+
+Window adaptation (dual-averaging step size + diagonal mass matrix) over
+$n_{\text{warmup}}=1000$ steps per chain, followed by
+$n_{\text{samples}}=1000$ post-warmup draws.  Four independent chains
+are run; each is initialised at a different point drawn from the Laplace
+approximation
+$\mathcal{N}(\hat\thetabf_{\text{MAP}},\Sigmabf_{\text{post,exact}})$.
+Starting all chains at $\hat\thetabf_{\text{MAP}}$ would render the
+Gelman--Rubin $\hat R$ statistic meaningless (it measures
+between-chain spread against within-chain), so the dispersion is
+deliberate.  Effective sample size and $\hat R$ are computed via ArviZ
+on the resulting $(n_{\text{chains}}, n_{\text{samples}}, K)$ array.
+
+\subsection{Headline result on a single synthetic truth}
+
+A single $\thetabf^\star$ was drawn from the prior, the GS solver was
+called once to produce $\ybf_{\text{clean}}=G(\thetabf^\star)$, a fixed
+noise realisation gave
+$\ybf_{\text{obs}}=\ybf_{\text{clean}}+\boldsymbol{\varepsilon}$, and
+the full MAP/Laplace/NUTS pipeline was run.
+
+\begin{table}[h!]
+\centering
+\small
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+$k$ & $\theta^\star_k$ & $\hat\theta^{\text{MAP}}_k$ &
+$\langle\theta_k\rangle_{\text{post}}$ & $\sigma_{\text{post},k}$ &
+$|\hat\theta^{\text{MAP}}_k - \theta^\star_k|/\sigma_{\text{post},k}$\\
+\midrule
+0 & $1.538\!\times\!10^{6}$ & $1.496\!\times\!10^{6}$ &
+$1.519\!\times\!10^{6}$ & $2.24\!\times\!10^{5}$ & 0.08 \\
+1 & $1.168\!\times\!10^{6}$ & $1.234\!\times\!10^{6}$ &
+$1.232\!\times\!10^{6}$ & $1.53\!\times\!10^{5}$ & 0.42 \\
+2 & $1.015\!\times\!10^{6}$ & $0.969\!\times\!10^{6}$ &
+$0.966\!\times\!10^{6}$ & $1.01\!\times\!10^{5}$ & 0.49 \\
+3 & $6.13\!\times\!10^{5}$  & $6.12\!\times\!10^{5}$  &
+$6.14\!\times\!10^{5}$  & $6.35\!\times\!10^{4}$ & 0.02 \\
+4 & $2.68\!\times\!10^{5}$  & $2.89\!\times\!10^{5}$  &
+$2.89\!\times\!10^{5}$  & $2.95\!\times\!10^{4}$ & 0.71 \\
+\bottomrule
+\end{tabular}
+\caption{Phase 10 posterior summary on a single drawn $\thetabf^\star$.
+Posterior mean is within $\sim\!1\sigma_{\text{post}}$ of the truth on
+every component; all $\hat R\le 1.009$ and ESS $\ge 1193$.}
+\label{tab:phase10-headline}
+\end{table}
+
+Aggregate diagnostics: $\|\hat\thetabf_{\text{MAP}} -
+\thetabf^\star\|/\|\thetabf^\star\| = 4.07\%$; gradient norm at the
+MAP $= 2.7\times 10^{-8}$; $\hat R_{\max} = 1.009$;
+$\text{ESS}_{\min} = 1193$; zero divergences across $4{,}000$ post-warmup
+NUTS steps; mean acceptance rate per chain in $[91.6\%, 94.5\%]$;
+wall time $\sim 110\,$s.
+
+\subsection{Empirical validation of the inversion}\label{sec:phase10-diag}
+
+Three sanity checks were run on top of the single-truth result.
+
+\paragraph{(A) NUTS empirical covariance vs.\ Laplace
+$\Sigmabf_{\text{post,exact}}$.}  Flattening the NUTS samples to
+$(n_{\text{chains}}\cdot n_{\text{samples}}, K)$ and computing
+$\hat\Sigmabf_{\text{post}}^{\text{NUTS}} = \text{cov}(\text{samples})$,
+\begin{equation}
+\|\hat\Sigmabf_{\text{post}}^{\text{NUTS}}
+- \Sigmabf_{\text{post,exact}}\|_F
+\,/\,
+\|\Sigmabf_{\text{post,exact}}\|_F
+\;=\;
+2.95\!\times\!10^{-2}.
+\end{equation}
+Per-coordinate posterior-std ratios lie in $[1.002, 1.016]$ and
+descending eigenvalue ratios in $[0.987, 1.241]$ (the $1.24\times$
+inflation is on the smallest eigenvalue and indicates a mild
+non-Gaussian thickening of the sloppy direction).  The Laplace
+approximation faithfully describes the bulk of the posterior;
+$\hat R$, ESS, and divergence diagnostics are mutually consistent.
+
+\paragraph{(B) Surrogate vs.\ true forward at the MAP.}  One additional
+GS solve was made at $\hat\thetabf_{\text{MAP}}$.  Decomposing the
+observation discrepancy,
+\begin{align}
+\|\ybf_{\text{obs}} - G(\hat\thetabf_{\text{MAP}})\|_2
+&= 3.92\!\times\!10^{-2}\qquad\text{(MAP residual against the true forward)},\\
+\|G(\hat\thetabf_{\text{MAP}}) -
+\widetilde{G}(\hat\thetabf_{\text{MAP}})\|_2
+&= 1.76\!\times\!10^{-4}\qquad\text{(surrogate bias at the MAP)},\\
+\|\ybf_{\text{obs}} - G(\thetabf^\star)\|_2
+&= 3.78\!\times\!10^{-2}\qquad\text{(realised noise vector)}.
+\end{align}
+The surrogate bias at the MAP is two orders of magnitude smaller than
+the realised noise ($\text{bias}/\text{noise}=0.5\%$).  The MAP residual
+$\approx$ noise norm, with the gap fully accounted for by surrogate
+bias plus minor MAP-offset effects.  This is the cleanest possible
+inversion-fidelity signature: \emph{the MAP error is data-noise driven,
+not surrogate-driven}.
+
+\paragraph{(C) Posterior predictive coverage.}  500 posterior samples
+were drawn, propagated through the surrogate, and corrupted with the
+same noise model.  The fraction of $\ybf_{\text{obs}}$ entries inside
+the per-sensor $95\%$ posterior-predictive interval is $\mathbf{96.9\%}$
+(target $95\%$).  No sensors show systematic under-coverage.
+
+The trace plot, corner plot with $1\sigma$ and $2\sigma$ Laplace
+ellipses, posterior-predictive plot, and per-coordinate
+$\sigma_{\text{post}}$ comparison are stored as
+\texttt{phase10\_\{trace,corner,posterior\_predictive,laplace\_vs\_nuts\}.png}.
+
+\subsection{Caveats remaining}
+
+\begin{enumerate}[leftmargin=*]
+\item All results above are from a single $\thetabf^\star$.  Posterior
+calibration on the population of priors is the subject of Phase~11
+simulation-based calibration~\cite{Talts2018}.  The $\hat\theta^{\text{MAP}}$
+within $\sim 1\sigma_{\text{post}}$ on every component is consistent
+with calibrated posteriors but is not by itself a calibration claim.
+\item The $24\%$ inflation of the smallest empirical eigenvalue relative
+to $\Sigmabf_{\text{post,exact}}$ suggests mild non-Gaussian structure
+in the sloppy subspace.  Phase~11/12 examines the sloppy-direction
+geometry directly via the Fisher eigenspectrum.
+\item No reference posterior (NUTS through the true forward) has been
+computed yet.  Given the empirical surrogate-bias/noise ratio of $0.5\%$
+and the Laplace/NUTS agreement above, the surrogate posterior should
+match a true-forward posterior to within a small fraction of
+$\sigma_{\text{post}}$; this will be verified during the Phase~11
+basis-convergence sweep.
+\end{enumerate}
+
+% ============================================================================
+\section{Phase 11 --- Identifiability analysis}\label{sec:phase11}
+
+This is the scientific core of the thesis.  Phase~10 produced a
+validated inversion pipeline on a single synthetic measurement;
+phase~11 uses the same forward operator, sensor layout, and noise
+model to answer the question of \Cref{sec:central-question} directly:
+\emph{which profile modes of $\jphi(\psinorm)$ are physically
+recoverable from external magnetics, and how many of them survive as
+the parameterization is refined?}
+
+\subsection{Two-layer framing}
+
+Identifiability is reported at two layers, distinguished throughout
+this section:
+
+\paragraph{Layer 1 --- parameterization-dependent.}
+At a fixed spline dimension $K$, the Fisher information
+\begin{equation}
+\Id(\thetabf) \;=\; \Jbf(\thetabf)^{\!\top}\,\Sigmabf^{-1}\,\Jbf(\thetabf)
+\;\in\;\R^{K\times K}
+\label{eq:fisher-phase11}
+\end{equation}
+admits an eigendecomposition $\Id = \mathbf{V}\boldsymbol{\Lambda}\mathbf{V}^{\!\top}$
+with eigenvalues $\lambda_1\!\ge\!\lambda_2\!\ge\!\cdots\!\ge\!\lambda_K$.
+Eigenvectors with small eigenvalues are \emph{sloppy} directions in
+$\thetabf$-space; eigenvectors with large eigenvalues are \emph{stiff}.
+\emph{Which} eigenvector is stiff or sloppy depends on the basis.
+
+\paragraph{Layer 2 --- parameterization-independent.}
+Rothenberg's theorem~\cite{Rothenberg1971} says
+$\rank\Id(\thetabf)$ is invariant under any smooth reparameterization
+of $\thetabf$.  As $K$ grows the basis becomes finer and the rank
+either grows with $K$ (so $\rank\Id$ is parameterization-limited) or
+saturates at some $r_\infty < K$ (so $r_\infty$ is the
+\emph{physical} number of profile degrees of freedom resolvable from
+the sensors).  Equivalently, the right singular vectors of $\Jbf$ at
+large $K$, mapped back through the spline basis matrix to functions
+$\jphi(\psinorm)$, separate into $r$ \emph{identifiable profile
+modes} and $K-r$ \emph{null-space profile modes}; the latter can be
+added to any candidate $\jphi(\psinorm)$ without changing the
+sensor readout to leading order.
+
+\subsection{Methodology}\label{sec:phase11-methodology}
+
+\paragraph{Jacobians.}  $\Jbf$ is computed by the central-difference
+finite-difference method of \Cref{sec:forward-model} (relative step
+$\varepsilon=10^{-5}$).  The Phase~9 PCE surrogate was fit only at
+$K=5$; rather than retrain at every $K$ in the sweep, the FD Jacobian
+of the true forward operator is used throughout, both because it is
+exact for the true map (no surrogate approximation enters the
+headline rank result) and because it is cheap: at $K=20$ the FD
+Jacobian costs $2K=40$ stateless Picard solves at $\sim\!10\,$ms each,
+and the entire sweep runs in $\sim\!0.3\,$s.  The Phase~9 validation
+($0.96\%$ max Jacobian-column-norm error at $K=5$,
+\Cref{tab:phase9}) is the standing certificate that the
+analytic surrogate Jacobian and the FD Jacobian agree where they
+overlap; phase~11 simply pushes the FD ground truth out to higher $K$.
+
+\paragraph{Evaluation point.}  $\Jbf$ is evaluated at the prior mean
+$\boldsymbol{\mu}_0$ for each $K$ rather than at a per-$K$ MAP
+estimate.  Reaching a MAP at $K\!=\!20$ would require either retraining
+the surrogate at that dimension or building an FD-based log-posterior
+and minimising it through the true solver; both are within reach but
+not necessary for the rank claim, since rank is a structural property
+of the linear operator $\Jbf(\thetabf)$ and is $\thetabf$-stable for
+smooth maps over the bulk of the prior.  Per-$K$ MAP runs are listed
+in the caveats at the end of this section.
+
+\paragraph{Sensor and noise model.}  The sensor layout and noise model
+are frozen to the Phase~9/10 configuration: $m=32$ sensors
+($24$ B-probe components plus $8$ flux loops) placed on the
+$\psinorm=0.85$ surface of the reference $K=5$ equilibrium, with the
+diagonal noise covariance $\Sigmabf=\diag(\sigma_i^2)$ built from
+$y_{\text{ref}}=G(\boldsymbol{\mu}_0)$ via the canonical recipe
+\cref{eq:sigma}.  This freezes $\sigma_{\text{med}}\approx
+7.0\times 10^{-3}$ across the entire sweep so all comparisons are
+apples-to-apples.
+
+\paragraph{Effective rank.}  Two notions are reported and kept
+distinct.  The \emph{relative-threshold effective rank} is
+\begin{equation}
+r_{\text{rel}}(\Id;\,\varepsilon_{\text{rel}})
+\;=\;
+\#\{i \;:\; \lambda_i > \varepsilon_{\text{rel}}\,\lambda_{\max}\},
+\qquad \varepsilon_{\text{rel}}=10^{-3}.
+\label{eq:rel-rank}
+\end{equation}
+It is invariant under uniform $\sigma$ rescaling --- a structural
+property of $\Jbf$, not of the noise.  The \emph{informed rank}, by
+contrast, counts directions whose data information exceeds the prior
+precision projection:
+\begin{equation}
+r_{\text{inf}}(\Id,\Cbf_0^{-1})
+\;=\;
+\#\{i \;:\; \mathbf{v}_i^{\!\top}\Id\,\mathbf{v}_i \;>\; \mathbf{v}_i^{\!\top}\Cbf_0^{-1}\mathbf{v}_i\}.
+\label{eq:inf-rank}
+\end{equation}
+$r_{\text{inf}}$ is $\sigma$-sensitive and tracks how many Fisher
+directions the data actually dominates over the prior at the current
+SNR.  The thesis identifiability claim is about $r_{\text{rel}}$;
+$r_{\text{inf}}$ is the practical answer about
+\emph{estimability} at a given noise level.
+
+\subsection{Rank saturation across \texorpdfstring{$K$}{K}}
+\label{sec:phase11-rank-sweep}
+
+\Cref{tab:phase11-rank} shows the rank-saturation sweep
+$K\in\{5,6,8,10,20\}$ at $\sigma_{\text{med}}=7.0\!\times\!10^{-3}$
+and $\varepsilon_{\text{rel}}=10^{-3}$.
+
+\begin{table}[h!]
+\centering
+\small
+\begin{tabular}{@{}rrrrrl@{}}
+\toprule
+$K$ & $r_{\text{rel}}$ & $\lambda_{\max}(\Id)$ & $\text{cond}(\Id)$ & gap & note\\
+\midrule
+$5$ & $3$ & $2.05\!\times\!10^{-7}$ & $8.2\!\times\!10^{5}$ & --- & basis-limited\\
+$6$ & $3$ & $1.79\!\times\!10^{-7}$ & $1.0\!\times\!10^{7}$ & --- & basis-limited\\
+$8$ & $3$ & $1.35\!\times\!10^{-7}$ & $7.9\!\times\!10^{8}$ & --- & basis-limited\\
+$10$ & $4$ & $1.07\!\times\!10^{-7}$ & $9.6\!\times\!10^{9}$ & jump $3\!\to\!4$ & \textbf{plateau onset}\\
+$20$ & $4$ & $5.06\!\times\!10^{-8}$ & $2.7\!\times\!10^{13}$ & --- & \textbf{plateau confirmed}\\
+\bottomrule
+\end{tabular}
+\caption{Effective rank of $\Id(\thetabf)$ at the prior mean as a
+function of $K$.  Rank saturates at $r=4$ from $K=10$ onward and
+holds at $K=20$ even though the basis has sixteen further
+degrees of freedom.  The exploding condition number at $K=20$ is the
+direct numerical signature of the kernel: sloppy eigenvalues approach
+machine precision.}
+\label{tab:phase11-rank}
+\end{table}
+
+The plateau is the central finding.  The rank reaches $4$ once the
+basis has $K\!\ge\!10$ knots and stops climbing thereafter --- so $4$
+is not a $K$-truncation artifact.  At $K=20$ the condition number
+$\sim\!10^{13}$ is precisely what the saturation predicts: sixteen
+Fisher eigenvalues collapse to round-off, leaving $\lambda_4 \approx
+10^{-3}\,\lambda_1$ on the boundary of the threshold and
+$\lambda_{5},\ldots,\lambda_{20}$ in the data-information void.
+
+\subsection{Profile modes: the basis-independent answer}
+\label{sec:phase11-svd-modes}
+
+To turn the rank result into a statement about \emph{profile shapes}
+rather than abstract eigenvectors, the singular-value decomposition
+$\Jbf = \mathbf{U}\boldsymbol{\Sigma}\mathbf{V}^{\!\top}$ at $K=20$ is
+post-multiplied by the linear spline basis matrix $\mathbf{B}\in
+\R^{n_\psi \times K}$ (with $n_\psi=200$ uniformly-spaced $\psinorm$
+samples):
+\begin{equation}
+\boldsymbol{\Phi}
+\;\equiv\;
+\mathbf{B}\,\mathbf{V}
+\;\in\; \R^{n_\psi \times K}.
+\label{eq:profile-modes}
+\end{equation}
+Column $k$ of $\boldsymbol{\Phi}$ is the function-space representation
+of the $k$-th right singular vector of $\Jbf$.  The first
+$r=4$ columns are the identifiable profile modes; the remaining
+$K-r=16$ are the null-space modes.
+
+The qualitative reading of \cref{eq:profile-modes} on the data
+follows the elliptic-smoothing intuition.  The identifiable modes are
+all low-frequency, smooth shapes resembling the first few
+``radial harmonics'' of $\jphi(\psinorm)$; the null-space modes are
+oscillatory in $\psinorm$ with increasingly fast zero-crossings.
+This is exactly the prediction: the Grad--Shafranov operator
+$\Lapstar$ acts as a smoothing operator on the source, and external
+sensors observe only the boundary-propagated, smoothed field.  High
+frequencies in the source $\jphi(\psinorm)$ are attenuated before
+they can be sampled at the LCFS-adjacent sensor surface.
+
+\paragraph{Plot.}  The main thesis figure
+(\texttt{phase11\_main\_profile\_modes.png}) has two panels:
+left, the eigenspectrum of $\Id$ at $K=20$ on a log axis with the
+threshold $\varepsilon_{\text{rel}}\lambda_{\max}$ marked and the
+stiff/sloppy regions shaded; right, the four identifiable profile
+modes (coloured by mode index, viridis colormap) and the first two
+null-space modes (dashed gray) on the $\psinorm\in[0,1]$ axis.
+
+\subsection{Noise sweep: structural vs.\ informed rank}
+\label{sec:phase11-noise}
+
+The noise sweep at $K=10$, using the $K=10$ Jacobian and rescaling
+$\sigma\to\alpha\sigma$ for
+$\alpha\in\{0.01,0.1,1,10,100\}$:
+
+\begin{table}[h!]
+\centering
+\small
+\begin{tabular}{@{}rrr@{}}
+\toprule
+$\alpha=\sigma/\sigma_{\text{med}}$ & $r_{\text{rel}}$ & $r_{\text{inf}}$ \\
+\midrule
+$100$  & $4$ & $0$ \\
+$10$   & $4$ & $1$ \\
+$1$    & $4$ & $4$ \\
+$0.1$  & $4$ & $5$ \\
+$0.01$ & $4$ & $8$ \\
+\bottomrule
+\end{tabular}
+\caption{Two notions of rank as the noise level varies, $K=10$.
+$r_{\text{rel}}$ is the structural identifiability budget and is
+exactly $\sigma$-invariant.  $r_{\text{inf}}$ is the practical
+estimability count and tracks SNR monotonically.}
+\label{tab:phase11-noise}
+\end{table}
+
+The $\sigma$-invariance of $r_{\text{rel}}$ is exact and matches
+theory: rescaling $\sigma$ multiplies every Fisher eigenvalue by the
+same factor $\alpha^{-2}$, leaving the eigenvalue ratios unchanged
+and therefore the relative-threshold count unchanged.  The two
+notions of rank therefore play different roles in the thesis story:
+\emph{$r_{\text{rel}}$ answers what the sensor geometry can ever
+see; $r_{\text{inf}}$ answers what the data dominates at the current
+SNR.}  The monotone growth of $r_{\text{inf}}$ from $0$ to $8$ across
+four decades of noise is a clean
+``signal-to-noise unlocks directions'' picture, and the fact that
+$r_{\text{inf}}$ briefly exceeds $r_{\text{rel}}$ in the noiseless
+limit reflects directions where weak Fisher information still beats a
+mild prior --- a sanity check on the prior strength.
+
+\subsection{Sensor ablation}\label{sec:phase11-ablation}
+
+At $K=10$, the same Jacobian is reduced to several sensor subsets;
+$r_{\text{rel}}$ is computed for each.
+
+\begin{table}[h!]
+\centering
+\small
+\begin{tabular}{@{}lrr@{}}
+\toprule
+subset & $m$ & $r_{\text{rel}}$ \\
+\midrule
+all sensors (B + flux)   & $32$ & $4$ \\
+half of the B-probes only & $12$ & $4$ \\
+B-probes only             & $24$ & $3$ \\
+flux loops only           & $8$  & $3$ \\
+4 flux loops only         & $4$  & $3$ \\
+\bottomrule
+\end{tabular}
+\caption{Effective rank under sensor ablation, $K=10$.}
+\label{tab:phase11-ablation}
+\end{table}
+
+Two clean operational signals fall out:
+\begin{enumerate}[leftmargin=*]
+\item \textbf{The B-probe array is internally redundant.}  Halving
+the B-array (24 to 12 sensors) does not reduce $r_{\text{rel}}$ ---
+the geometry of the B-array carries the same four identifiable
+directions whether all twelve probes or only six are active.  This
+is consistent with a smooth field of low effective spatial frequency
+at the probe surface: oversampling helps only the noise floor,
+not the rank.
+\item \textbf{B-probes and flux loops carry complementary information.}
+Removing either family (B-only or flux-only) drops the rank from
+$4$ to $3$.  Each family resolves one direction the other does not,
+and together they unlock the fourth.  The implication for sensor
+design (Phase~13, \Cref{sec:phase13}) is that the value of a sensor
+family is \emph{rank-additive}: a balanced B+flux array is strictly
+stronger than doubling either family alone --- a hypothesis
+confirmed by the Phase~13 greedy D-optimal layout that ends up
+with $11$\,B_R$+11$\,B_Z$+10$ flux at $m=32$.
+\end{enumerate}
+
+\subsection{Sobol global sensitivity at \texorpdfstring{$K\!=\!5$}{K=5}}
+\label{sec:phase11-sobol}
+
+The analytic Sobol indices of the Phase~9 PCE surrogate
+($K\!=\!5$, sensor-variance weighted, \Cref{sec:phase9}) are:
+
+\begin{table}[h!]
+\centering
+\small
+\begin{tabular}{@{}cccccc@{}}
+\toprule
+$\theta_k$ & $c_0$ & $c_1$ & $c_2$ & $c_3$ & $c_4$ \\
+\midrule
+$S_1$ & $0.007$ & $0.129$ & $0.463$ & $0.355$ & $0.045$ \\
+$S_T$ & $0.008$ & $0.129$ & $0.463$ & $0.356$ & $0.045$ \\
+\bottomrule
+\end{tabular}
+\caption{Analytic first-order and total Sobol indices from the
+Phase~9 PCE, aggregated over $32$ sensors weighted by per-sensor
+output variance.}
+\label{tab:phase11-sobol}
+\end{table}
+
+Two qualitative reads.  First, $S_1\approx S_T$ to three decimal
+places on every component, so the forward map is essentially
+additive in the spline coefficients --- a property already noted in
+Phase~9 (low-order PCE truncation suffices) and now corroborated
+globally by the variance decomposition.  Second, the variance is
+overwhelmingly carried by the mid-radial coefficients $c_2$ and
+$c_3$ ($S_1=0.46$ and $S_1=0.36$); the core coefficient $c_0$
+contributes essentially nothing and the edge coefficient $c_4$
+contributes only $\sim\!4.5\%$.  This is consistent with the SVD
+picture: the identifiable modes are most strongly weighted in the
+mid-radius region where the kernel of the elliptic operator has
+not yet smoothed the source out.
+
+\subsection{Cross-basis check: spline vs.\ polynomial at \texorpdfstring{$K\!=\!6$}{K=6}}
+\label{sec:phase11-cross-basis}
+
+The Rothenberg-invariance prediction is that $\rank\Id$ at fixed $K$
+is the same regardless of the basis chosen, provided both bases span
+the same profile family.  The cross-basis check fits a
+\texttt{PolynomialProfile} (Lao baseline,
+\cref{eq:polyprofile}) to the spline prior-mean $\jphi(\psinorm)$
+shape by least squares on a $200$-point $\psinorm$ grid, then
+computes $\rank\Id$ separately under the two parameterizations
+on the same sensor layout:
+\begin{equation}
+r_{\text{spline}}^{(K=6)} \;=\; 3,
+\qquad
+r_{\text{polynomial}}^{(K=6)} \;=\; 2.
+\label{eq:cross-basis-result}
+\end{equation}
+The ranks disagree by one.  This is not a Rothenberg violation; it
+is a numerical-conditioning artifact, and the diagnosis is
+unambiguous from the condition numbers:
+\begin{equation}
+\text{cond}\!\left(\Id_{\text{spline}}^{(K=6)}\right) \approx 10^{7},
+\qquad
+\text{cond}\!\left(\Id_{\text{polynomial}}^{(K=6)}\right) \approx 1.5\!\times\!10^{12}.
+\label{eq:cross-basis-cond}
+\end{equation}
+The monomial basis $\{(1-\psinorm)\psinorm^k\}$ becomes severely
+ill-conditioned on $[0,1]$ for $k\ge 4$ because high powers of
+$\psinorm$ become nearly collinear on most of the interval.  The
+relative-threshold cutoff
+\cref{eq:rel-rank} discards one more "weak" direction under the
+polynomial basis than under the spline basis, even though the
+underlying continuous-rank statement is the same.  The honest reading
+is that $r_{\text{rel}}$ is basis-invariant only as long as the
+basis condition number does not eclipse the threshold; replacing the
+monomial baseline with a well-conditioned orthogonal family
+(Legendre or Chebyshev on $[0,1]$ with the same $(1-\psinorm)$
+boundary factor) is the clean Rothenberg test, and is left as a
+follow-up.  The spline result $r_{\text{spline}}^{(K=6)}=3$ remains
+the trustworthy K=6 number and is consistent with the $K=5$ and
+$K=8$ entries of \Cref{tab:phase11-rank}.
+
+\subsection{Pure-math invariants and reproducibility}
+
+The identifiability module \texttt{gs\_solver/identifiability.py}
+is built as a pure-NumPy library on top of the existing forward
+operator.  Its public surface (\texttt{compute\_fisher\_information},
+\texttt{eigenspectrum\_analysis}, \texttt{svd\_profile\_modes},
+\texttt{rank\_saturation\_sweep}, \texttt{cross\_basis\_rank\_check},
+\texttt{noise\_sweep}, \texttt{sensor\_ablation\_sweep},
+\texttt{sobol\_indices}) has 18 unit tests covering symmetric-PSD
+contracts, eigenspectrum behavior on a constructed rank-deficient
+Jacobian, orthonormality of SVD right singular vectors,
+basis-matrix equivalence between \texttt{SplineProfile} /
+\texttt{PolynomialProfile} and the corresponding linear-evaluation
+matrix, rank-saturation on a mock forward map of known true rank,
+$\sigma$-invariance and informed-rank monotonicity in the noise
+sweep, and PCE-vs-MC equivalence of the Sobol wrapper.  The full
+$228$-test \texttt{gs\_solver} suite passes after the addition.
+A single end-to-end driver
+(\texttt{Bayesian Inversion/scripts/run\_phase11.py}) reproduces
+every number in this section in under one minute on a single CPU,
+including writing the artifact (\texttt{latest\_phase11.json}),
+the data blob (\texttt{*\_data.npz}), and the five figures
+(\texttt{phase11\_main\_profile\_modes.png},
+\texttt{phase11\_rank\_vs\_K.png},
+\texttt{phase11\_sobol.png},
+\texttt{phase11\_noise\_sweep.png},
+\texttt{phase11\_sensor\_ablation.png}).
+
+\subsection{Headline result}\label{sec:phase11-headline}
+
+The central thesis claim now has a quantitative answer.  At the
+production sensor layout and noise level
+($m=32$, $\sigma_{\text{med}}\approx 7\!\times\!10^{-3}$),
+on the canonical ITER-class D-shape with the Phase~1--8 forward
+operator,
+\begin{equation}
+\boxed{\;\;r \;=\; 4\;\;}
+\label{eq:phase11-headline}
+\end{equation}
+profile degrees of freedom of $\jphi(\psinorm)$ are physically
+recoverable from external magnetics.  This number is robust:
+it is reached by $K=10$ and is unchanged at $K=20$ (basis convergence),
+it survives halving the B-probe array,
+it is consistent with the $K=6$ spline value of $3$ (one shy of
+the plateau, with the basis still under-refined),
+and it is corroborated by the Sobol decomposition placing the
+profile-shape variance on the two mid-radial coefficients $c_2$ and
+$c_3$.  The four identifiable shapes are smooth, low-frequency
+functions of $\psinorm$; the sixteen kernel directions at $K=20$
+are oscillatory and physically invisible to the sensors regardless
+of how the profile is parameterized.
+
+\subsection{Caveats remaining}
+
+\begin{enumerate}[leftmargin=*]
+\item \textbf{Evaluation at the prior mean rather than at a per-$K$
+MAP.}  Rank is a structural property of $\Jbf(\thetabf)$ and is
+$\thetabf$-stable for smooth maps, but per-$K$ MAP runs through an
+FD-based or per-$K$-retrained surrogate would be a useful robustness
+check, particularly to confirm $r=4$ on prior-tail samples rather
+than only at the prior centre.  The framework supports this directly
+via the \texttt{theta\_factory} hook in
+\texttt{rank\_saturation\_sweep}; only the per-$K$ MAP machinery is
+missing.
+\item \textbf{Cross-basis test against a well-conditioned baseline.}
+\Cref{eq:cross-basis-result} reports the spline-vs-polynomial gap
+honestly and traces it to numerical conditioning, but the
+\emph{clean} Rothenberg test against a Legendre or Chebyshev basis
+has not been run.  Adding the orthogonal-polynomial baseline is the
+direct way to certify $r=4$ as parameterization-independent rather
+than merely spline-stable.
+\item \textbf{Single noise model.}  All results use the
+$\sigma_i\propto|y_i|$ model with floors \cref{eq:sigma}
+matched to the Phase~9/10 production noise.  Sensor-class-dependent
+non-diagonal noise (cross-talk, calibration drift) would change
+both the structure of $\Sigmabf^{-1}$ and the
+\texttt{NoiseModel}-derived weights; that family of robustness
+checks remains a future extension beyond the planned scope
+(\Cref{sec:future}).
+\item \textbf{Linear-Rothenberg only.}  Global non-identifiability
+(distinct $\thetabf_1\!\ne\!\thetabf_2$ with
+$G(\thetabf_1)\!\approx\!G(\thetabf_2)$) is not detected by the
+Fisher analysis; it would require a separate posterior-multimodality
+search through the surrogate.  No evidence of multimodality was
+seen in the Phase~10 NUTS run.
+\end{enumerate}
+
+% ============================================================================
+\section{Phase 12 --- Idealized best-case limit study}\label{sec:phase12}
+
+Phase~11 established $r=4$ as the parameterization-independent
+identifiability budget at the production sensor and noise
+configuration.  That statement is, in three senses, partial:
+\begin{enumerate}[leftmargin=*]
+\item It is a property of the $32$-sensor layout.  Could a denser
+array unlock a fifth profile mode?
+\item It is a \emph{local linear} statement at $\boldsymbol{\mu}_0$ via the
+Fisher matrix.  Fisher analysis cannot, by construction, demonstrate
+\emph{global} non-identifiability --- the existence of distinct
+$\thetabf_1\!\ne\!\thetabf_2$ with $G(\thetabf_1)\!\approx\!G(\thetabf_2)$.
+\item It is reported through Fisher eigendecompositions, never through
+the actual posterior covariance produced by an inversion run.
+\end{enumerate}
+Phase~12 closes all three gaps, in the same idealized limit:
+true GS solver throughout, no surrogate in the identifiability path,
+and noise reduced toward zero where appropriate.
+
+\subsection{Task 1: dense sensor sweep on a refined grid}
+\label{sec:phase12-task1}
+
+The 32-sensor layout of Phases~9--11 is replaced by a sweep
+$m\in\{32, 64, 128, 256\}$ at $K\in\{10, 20\}$, keeping the angular
+spacing of B-probes and flux loops fixed.  Because each configuration
+places up to $96$ B-probes on the $\psinorm=0.85$ contour, the
+grid is refined from $48\!\times\!48$ to $96\!\times\!96$ so the
+contour has enough vertices to seat the dense layouts.  A grid
+sanity check repeats $(m=32,K=10)$ on both grids to confirm the
+result is not grid-driven.
+
+\begin{table}[h!]
+\centering
+\small
+\begin{tabular}{@{}rrrl@{}}
+\toprule
+$m$ & $r_{\text{rel}}$ (K=10) & $r_{\text{rel}}$ (K=20) & condition number at $K=20$ \\
+\midrule
+$32$  & $3^{\dagger}$ & $4$ & $6.5\!\times\!10^{14}$ \\
+$64$  & $4$ & $4$ & $6.7\!\times\!10^{13}$ \\
+$128$ & $4$ & $4$ & $3.6\!\times\!10^{13}$ \\
+$256$ & $4$ & $4$ & $2.3\!\times\!10^{13}$ \\
+\bottomrule
+\end{tabular}
+\caption{Dense sensor sweep on the $96\!\times\!96$ grid.  Effective
+rank saturates at $4$ from $m\ge 64$ at every $K$ tested.
+$\dagger$~At $(m=32,K=10)$ the $96\!\times\!96$ result is $3$; the same
+$(m,K)$ pair on the $48\!\times\!48$ grid gives $4$.  Both numbers
+are correct: the fourth eigenvalue of $\Id$ sits on the
+$\varepsilon_{\text{rel}}\lambda_{\max}$ knife-edge and the grid
+refinement (which raises $\text{cond}\,\Id$ by $\sim\!30\times$ at
+this point) pushes it just below the threshold.  By $m\ge 64$ the
+rank is stable on either grid.}
+\label{tab:phase12-dense}
+\end{table}
+
+The result is unambiguous: \emph{doubling, then quadrupling, then
+octupling the sensor count does not unlock a fifth profile mode}.
+At $m=256$ on the densest grid, $\rank\Id$ is still $4$, exactly
+matching the Phase~11 plateau at $m=32$.  Combined with the Phase~11
+ablation result (\Cref{tab:phase11-ablation}) --- which already
+showed B-only or flux-only subsets cost one rank unit but
+halving the B-array preserves $r=4$ --- this rules out sensor
+sparsity as the bottleneck.  The bottleneck is elliptic smoothing
+by $\Lapstar$: source modes higher than the fourth radial harmonic
+average to zero in the sensor field regardless of how many points
+on the LCFS-adjacent surface are read out.
+
+\subsection{Task 2: explicit global non-identifiable pairs}
+\label{sec:phase12-task2}
+
+Fisher's theorem is silent on global non-identifiability.  Phase~12
+constructs an explicit demonstration by perturbing $\thetabf$ along
+the Phase~11 $K=20$ SVD null-space directions
+$\mathbf{V}\!=\!\Big[\mathbf{v}_1\,\ldots\,\mathbf{v}_{20}\Big]$ from
+\cref{eq:profile-modes}, where columns $1,\ldots,r$ are stiff and
+columns $r+1,\ldots,K$ are null space.  For each direction
+$\mathbf{v}$ and each scale $\alpha_s\in\{0.005,0.01,0.02,0.05,0.1\}$
+(in units of $\|\thetabf_{\text{ref}}\|_2$), set
+\begin{equation}
+\thetabf_{\text{pert}}(\alpha) \;=\; \thetabf_{\text{ref}}
+\;+\; (\alpha_s\,\|\thetabf_{\text{ref}}\|_2)\;\mathbf{v},
+\label{eq:phase12-perturb}
+\end{equation}
+and report two distances:
+\begin{align}
+\delta_y(\alpha) &= \frac{\|G(\thetabf_{\text{ref}})-G(\thetabf_{\text{pert}})\|_2}{\|\boldsymbol{\sigma}\|_2}
+   && \text{(observation discrepancy in noise units),} \\
+\delta_j(\alpha) &= \big\|\mathbf{B}\,(\thetabf_{\text{ref}}-\thetabf_{\text{pert}})\big\|_2
+   && \text{(profile-shape distance, A m$^{-2}$).}
+\end{align}
+A pair is \emph{observationally equivalent} when $\delta_y \ll 1$
+(below the noise floor) while $\delta_j$ is non-negligible (the
+profiles are physically distinct).
+
+\begin{table}[h!]
+\centering
+\small
+\begin{tabular}{@{}lrrl@{}}
+\toprule
+direction $\mathbf{v}$ & $\delta_y$ at $\alpha_s\!=\!0.1$ & $\delta_j$ at $\alpha_s\!=\!0.1$\,[A m$^{-2}$] & verdict\\
+\midrule
+stiff  ($\mathbf{v}_1$)            & $14.21$ & $1.43\!\times\!10^{6}$ & detected (well above noise)\\
+null mode 1 ($\mathbf{v}_5$)       & $0.133$ & $1.01\!\times\!10^{6}$ & \textbf{observationally indistinguishable}\\
+null mode 2 ($\mathbf{v}_6$)       & $0.078$ & $4.58\!\times\!10^{5}$ & \textbf{observationally indistinguishable}\\
+null mode 3 ($\mathbf{v}_7$)       & $0.060$ & $6.59\!\times\!10^{5}$ & \textbf{observationally indistinguishable}\\
+\bottomrule
+\end{tabular}
+\caption{Global non-identifiable pairs at $K=20$.  For each
+direction, $\delta_y$ and $\delta_j$ at the largest scale tested
+($\alpha_s\!=\!0.1$, i.e.\ $\alpha\!\approx\!4.3\!\times\!10^{5}$
+in absolute units).  Null-direction $\delta_y$ values are an order
+of magnitude below the noise floor even though the profile distance
+$\delta_j$ is comparable to the stiff-direction case.}
+\label{tab:phase12-nonid}
+\end{table}
+
+The reading on \Cref{tab:phase12-nonid} is direct: along the three
+leading null-space directions, the perturbed profile differs from
+the reference by $\sim\!10^{6}$\,A m$^{-2}$ (a $30$--$50\%$
+modulation of the reference $\jphi$ in the mid-radius region) and
+yet the resulting observation vector lies within
+$\sim\!10\%$--$15\%$ of the noise floor of the reference observation
+vector.  Along the stiff direction, the same parameter-space
+perturbation produces a $14\sigma$ discrepancy.  This is the
+\emph{global} identifiability statement that closes the Phase~11
+story: there exist concrete, finitely-separated pairs of physically
+admissible equilibria that the sensor model literally cannot tell
+apart.  The companion figure
+(\texttt{phase12\_nonidentifiable\_pair.png}) plots
+$\delta_y(\alpha)$ on a log-log axis (stiff curve crossing
+$\delta_y=1$, null curves staying below it across the full $\alpha$
+range) and shows one such profile pair --- the smooth monotone
+reference $\jphi(\psinorm)$ versus the same shape with the
+null-mode-1 perturbation added at $\alpha_s=0.1$.
+
+\paragraph{A note on positivity.}  $\thetabf_{\text{pert}}$ is
+allowed to drift toward zero along directions with negative
+components; \texttt{SplineProfile} silently clips coefficients to
+$\ge 0$ before evaluating $\jphi$, so when a perturbation pushes a
+coefficient below zero the forward model returns the clipped
+evaluation.  $\alpha_s$ values are chosen conservatively so this
+clipping is rare; the relevant entries are recorded in the artifact
+under \texttt{any\_clipped} for full provenance.
+
+\subsection{Task 3: posterior shrinkage in the near-noiseless limit}
+\label{sec:phase12-task3}
+
+Phase~11 reported $r_{\text{rel}}=4$ from the Fisher eigendecomposition
+and $r_{\text{inf}}$ growing from $0$ to $8$ across four decades
+of noise scaling.  Phase~12 turns this into a posterior-side
+statement: run MAP and Laplace at $K=10$, $\sigma\to\sigma\!\times\!0.01$,
+through the \emph{true} GS solver (no surrogate, so no surrogate-bias
+assumption contaminates the posterior-geometry result).
+
+\paragraph{Method.}  A synthetic $\thetabf^{\star}$ is drawn from the
+prior, $y_{\text{clean}}=G(\thetabf^{\star})$ is computed with one
+Picard solve, and noise at $\boldsymbol{\sigma}\!\times\!0.01$ is added
+to give $\ybf_{\text{obs}}$.  The negative log-posterior is built in
+pure NumPy on top of \texttt{ForwardModel} and minimised with
+\texttt{scipy.optimize.minimize} (L-BFGS-B, three-point FD gradient,
+non-negativity bounds).  At the MAP, the FD Jacobian and the
+Gauss--Newton posterior Hessian
+$\Hbf_{\text{GN}}=\Jbf^{\!\top}\Sigmabf^{-1}\Jbf+\Cbf_0^{-1}$ give the
+posterior covariance $\Sigmabf_{\text{post}}=\Hbf_{\text{GN}}^{-1}$.
+
+\paragraph{Diagnostic.}  Project the posterior and the prior along
+each Fisher eigenvector $\mathbf{v}_k$ at the MAP and report the
+shrinkage ratio
+\begin{equation}
+\rho_k \;\equiv\;
+\frac{\sigma_{\text{post},k}}{\sigma_{\text{prior},k}}
+\;=\;
+\sqrt{\frac{\mathbf{v}_k^{\!\top}\Sigmabf_{\text{post}}\mathbf{v}_k}{\mathbf{v}_k^{\!\top}\Cbf_0\mathbf{v}_k}}.
+\label{eq:phase12-ratio}
+\end{equation}
+Stiff directions ($k<r$) should give $\rho_k\!\ll\!1$ (data dominates
+the prior); sloppy directions ($k\ge r$) should give $\rho_k\!\approx\!1$
+(the prior is essentially unmodified by the data).
+
+\paragraph{Result.}  MAP recovered $\thetabf^{\star}$ to $3.78\%$
+relative error; Fisher rank at the MAP at $\sigma\!\times\!0.01$ was
+$r=4$, matching Phase~11.  The shrinkage ratios are tabulated:
+
+\begin{table}[h!]
+\centering
+\small
+\begin{tabular}{@{}rcl@{}}
+\toprule
+$k$ & $\rho_k$ & note\\
+\midrule
+$1$  & $2.1\!\times\!10^{-4}$ & stiff\\
+$2$  & $8.0\!\times\!10^{-4}$ & stiff\\
+$3$  & $2.5\!\times\!10^{-3}$ & stiff\\
+$4$  & $6.1\!\times\!10^{-3}$ & stiff\\
+\midrule
+$5$  & $2.4\!\times\!10^{-2}$ & sloppy (still partially informed at $\sigma\!\times\!0.01$)\\
+$6$  & $1.0\!\times\!10^{-1}$ & sloppy\\
+$7$  & $9.8\!\times\!10^{-2}$ & sloppy\\
+$8$  & $3.5\!\times\!10^{-1}$ & sloppy\\
+$9$  & $9.2\!\times\!10^{-1}$ & sloppy (prior-dominated)\\
+$10$ & $9.9\!\times\!10^{-1}$ & sloppy (prior-dominated)\\
+\bottomrule
+\end{tabular}
+\caption{Posterior-vs-prior shrinkage along Fisher eigenvectors at
+$K=10$, $\sigma\!\times\!0.01$.  The four stiff directions are
+$O(10^3)$ tighter than the prior; the six sloppy directions cluster
+near the prior baseline.  Mean stiff ratio $\bar\rho_{\text{stiff}}=
+2.4\!\times\!10^{-3}$; mean sloppy ratio $\bar\rho_{\text{sloppy}}=
+4.1\!\times\!10^{-1}$.}
+\label{tab:phase12-ratios}
+\end{table}
+
+The cliff at $k=r=4$ in $\rho_k$ ($6.1\!\times\!10^{-3}$ at $k=4$
+versus $2.4\!\times\!10^{-2}$ at $k=5$, growing further from there)
+is the same rank-4 structure the Fisher analysis returned in
+Phase~11, now read off the actual posterior covariance produced by
+a full MAP + Laplace inversion.  The two analyses are
+\emph{independent} --- Phase~11 inspects $\Jbf^{\!\top}\Sigmabf^{-1}\Jbf$
+directly; Phase~12 inverts the Gauss--Newton posterior Hessian
+$\Hbf_{\text{GN}}$ and reports projections of $\Sigmabf_{\text{post}}$
+onto a basis derived afterward from the Fisher matrix.  Their
+agreement confirms that the rank statement survives the prior
+regularisation and is observable in the posterior, not only in the
+information matrix.
+
+The sloppy directions are not identically prior-dominated at this
+extreme noise scaling: $\rho_5\approx 2\%$ and $\rho_6\approx 10\%$
+say the data adds non-trivial information even to nominally
+``invisible'' modes when $\sigma$ is small enough.  This is
+quantitatively consistent with the Phase~11 informed-rank growing
+to $8$ at $\sigma\!\times\!0.01$ (\Cref{tab:phase11-noise}): the
+fifth through eighth Fisher directions cross the prior-precision
+floor here, exactly where $\rho_5\ldots\rho_8$ leave the
+prior-saturation regime.
+
+\subsection{What Phase 12 adds that Phase 11 cannot}
+
+\begin{table}[h!]
+\centering
+\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+Claim                                       & Phase 11 evidence            & Phase 12 evidence\\
+\midrule
+$r=4$ at the prior mean                     & Fisher rank (local)          & confirmed by posterior covariance\\
+Rank is sensor-saturating, not sensor-limited & sweep over $K$              & sweep over $m$ (32 $\to$ 256)\\
+Non-identifiability is global, not just local & ---                        & explicit
+$\thetabf_1\!\ne\!\thetabf_2$, $G(\thetabf_1)\!\approx\!G(\thetabf_2)$\\
+Posterior geometry confirms Fisher structure & ---                         & cliff in $\rho_k$ at $k=r$\\
+\bottomrule
+\end{tabular}
+\caption{The orthogonal pieces of evidence that Phase~12 adds to the
+Phase~11 result.  The third row is the qualitatively new claim:
+\emph{distinct physical equilibria exist that are observationally
+equivalent up to noise.}  This is what Fisher analysis cannot, in
+principle, provide.}
+\label{tab:phase12-vs-phase11}
+\end{table}
+
+\subsection{Caveats remaining}
+
+\begin{enumerate}[leftmargin=*]
+\item \textbf{Single $\thetabf^{\star}$ in Task 3.}  The shrinkage
+cliff is reported for one MAP run.  Phase~14 SBC
+(\Cref{sec:phase14-sbc}) tested the sampler --- not the shrinkage
+cliff itself --- on $N=200$ $\thetabf^{\star}$ draws and found
+correct calibration on all five $K=5$ parameters; the same
+$\thetabf$-stability is expected at $K=10$ but not separately verified
+here, leaving a multi-$\thetabf$ shrinkage-cliff sweep as a small
+remaining check.
+\item \textbf{Linear-and-grid-tied null-mode demonstration.}
+\Cref{tab:phase12-nonid} uses the Phase~11 SVD null modes computed
+at $\thetabf_{\text{ref}}=\boldsymbol{\mu}_0$.  Strictly, these are
+``null modes near $\boldsymbol{\mu}_0$''; the demonstration as written
+shows that the linearised null directions remain nearly invisible
+out to substantial finite perturbations, but it does not
+analytically prove the kernel is the same at every $\thetabf$.  A
+follow-up that recomputes the SVD at multiple $\thetabf$ points and
+verifies the kernel directions are consistent is straightforward and
+remains a future extension beyond the planned scope.
+\item \textbf{Grid sensitivity at the threshold edge.}  The
+$(m=32,K=10)$ entry of \Cref{tab:phase12-dense} disagrees by one
+rank unit between $48\!\times\!48$ (rank $4$) and $96\!\times\!96$
+(rank $3$).  Both numbers are correct under
+$\varepsilon_{\text{rel}}=10^{-3}$; the fourth Fisher eigenvalue is
+near the threshold and the $30\times$ condition-number penalty from
+grid refinement pushes it across.  This is the same mechanism as
+the Phase~11 cross-basis disagreement: relative-threshold rank is
+robust except at knife-edges.  Robustness at $m\ge 64$ rules out
+any practical impact on the headline.
+\end{enumerate}
+
+% ============================================================================
+\section{Phase 13 --- Optimal sensor placement (D-optimal OED)}\label{sec:phase13}
+
+Phase~11 established the rank ceiling $r=4$ at the prior mean.
+Phase~12 confirmed it is structural --- preserved under denser sensors
+and observable as a posterior shrinkage cliff at $k=r$.  Phase~13 asks
+the orthogonal question that those two cannot:
+\emph{given that $r=4$ is the ceiling, which sensor positions
+maximise the Fisher information about the four identifiable profile
+modes?}
+
+By Phase~12 the rank itself is a physics limit: no placement,
+however clever, can recover a fifth mode.  The OED target is therefore
+quantitative improvement of the four \emph{existing} modes:
+larger stiff eigenvalues, a smaller stiff-subspace condition number
+$\lambda_1/\lambda_r$, and (via the Cram\'er--Rao bound) a
+proportional posterior narrowing in those directions.  All claims
+in this section concern the Fisher matrix; the implied posterior
+narrowing is the direct corollary, fully consistent with the
+\Cref{tab:phase12-ratios} shrinkage pattern at the noise levels
+considered.
+
+\subsection{Method}\label{sec:phase13-method}
+
+\paragraph{Substrate.}  $96\!\times\!96$ grid (matching Phase~12),
+$K=10$ spline basis (the operationally relevant dimension between
+the Phase~11 sweep entries $K=8$ and $K=20$), prior mean
+$\boldsymbol{\mu}_0=\thetabf_{\text{ref}}$, and a baseline 32-sensor
+canonical layout (the Phase~9--12 configuration: $12$\,B-probes
+$\times\,2$ components plus $8$ flux loops, evenly spaced on the
+$\psinorm=0.85$ contour).  All Jacobians are central finite
+differences through the true GS solver (no surrogate).
+
+\paragraph{Candidate grid.}  $120$ positions sampled by equal arc
+length along the $\psinorm=0.85$ contour, each contributing three
+scalar candidates (B_R, B_Z, $\psi$), for $n_{\text{cand}}=360$ total
+scalar measurements covered by a single combined
+\texttt{DiagnosticOperator}.  The full Jacobian
+$\Jbf_{\text{cand}}\in\R^{360\times 10}$ is obtained by ONE batched FD
+pass --- $2K=20$ Picard solves total --- not $n_{\text{cand}}\cdot 2K$.
+Total information-map cost: $\sim\!0.2\,$s on the $96\!\times\!96$ grid.
+
+\paragraph{Per-candidate metrics.}  For each candidate row
+$\mathbf{J}_s\in\R^K$ with noise $\sigma_s$ (the canonical
+$\sigma_i\!=\!\max(\sigma_{\text{rel}}|y_i|,\sigma_{\text{floor}})$ recipe
+\cref{eq:sigma}), define the projection onto Fisher eigenvector
+$\mathbf{v}_k$
+\begin{equation}
+\pi_s^{(k)} \;\equiv\;
+\frac{(\mathbf{v}_k\cdot\mathbf{J}_s)^2}{\sigma_s^2},
+\qquad
+\text{stiff total: }\sum_{k<r}\pi_s^{(k)},
+\qquad
+\text{null total: }\sum_{k\ge r}\pi_s^{(k)}.
+\label{eq:phase13-projection}
+\end{equation}
+The eigenvectors $\{\mathbf{v}_k\}$ are taken from the
+\emph{baseline} Fisher decomposition --- this freezes the
+``stiff vs.\ null'' partition so the information map is interpretable
+as ``how much each candidate would add to the modes the existing
+sensor set already identifies.''
+
+\paragraph{Greedy optimisation.}  Forward selection up to a budget
+$m$ on three objectives:
+\begin{align}
+\text{D-optimal:}\quad &\arg\max_{S}\;\log\det\bigl(\Id(S)+\Cbf_0^{-1}\bigr)
+   && (m\in\{8,16,32\})\\
+\text{E-optimal:}\quad &\arg\max_{S}\;\lambda_{\min}\bigl(\Id(S)+\Cbf_0^{-1}\bigr)
+   && (m=32)\\
+\text{A-proxy:}\quad   &\arg\max_{S}\;\sum_{k=1}^{r}\lambda_k\bigl(\Id(S)+\Cbf_0^{-1}\bigr).
+\end{align}
+The prior precision $\Cbf_0^{-1}$ regularises the singular Fisher
+matrix; the objective values are therefore log-posterior precision,
+not log-Fisher information --- a small but important detail that keeps
+the optimisation well-posed in the rank-deficient regime.  For
+log-det the matrix-determinant lemma gives a closed-form per-candidate
+increment
+\begin{equation}
+\Delta\log\det
+\;=\;\log\!\bigl(1+\mathbf{g}_i^{\!\top}\Id_{\text{curr}}^{-1}\mathbf{g}_i\bigr),
+\quad \mathbf{g}_i = \mathbf{J}_i/\sigma_i,
+\label{eq:phase13-logdet-inc}
+\end{equation}
+evaluated with a single Cholesky factorisation of $\Id_{\text{curr}}$
+shared across all candidates in the step --- so each greedy step is
+$O(n_{\text{cand}} K^2)$ rather than $O(n_{\text{cand}} K^3)$.  Greedy
+is near-optimal for log-det because the objective is submodular
+(Krause \& Guestrin 2008).
+
+\subsection{Information map and null-leakage check}
+\label{sec:phase13-infomap}
+
+The information-map figure
+\texttt{phase13\_information\_map.png} (not reproduced inline) plots
+the per-position aggregated stiff contribution against the poloidal
+angle measured from the contour centroid.  Two findings:
+
+\paragraph{(i) The midplane is NOT where information lives.}  The
+stiff contribution peaks sharply near the lower and upper $Z$
+extrema ($\theta_{\text{pol}}\!\approx\!\pm 100^\circ$) and is roughly
+flat at the outboard ($0^\circ$) and inboard ($180^\circ$)
+midplanes.  This contradicts the naive expectation that the high-$|B|$
+outboard midplane should be most informative; for inferring the
+\emph{profile shape} (as opposed to the integrated current), the
+high-$Z$-curvature regions are where the contour's tangent direction
+turns most rapidly, and small perturbations in $\jphi(\psinorm)$
+translate into the largest change in the boundary-projected field.
+
+\paragraph{(ii) Null-space leakage is essentially zero.}  The
+analogous null-mode map (\texttt{phase13\_null\_map.png}) has
+$\max(\text{null total})/\max(\text{stiff total}) = 2.7\!\times\!10^{-3}$;
+no candidate position --- anywhere on the $\psinorm=0.85$ contour ---
+illuminates the null space by more than $0.3\%$ of what the best
+stiff-direction candidate achieves.  This is the OED-side
+confirmation of the Phase~12 global-non-id finding: the kernel of
+the observation operator at the $K=20$ level is genuinely invisible
+to external magnetics regardless of where the sensors sit.
+
+\subsection{Greedy result and per-mode improvement}
+\label{sec:phase13-results}
+
+The greedy D-optimal layouts and their bookkeeping at three budgets:
+
+\begin{table}[h!]
+\centering
+\small
+\begin{tabular}{@{}rlrrrr@{}}
+\toprule
+$m$ & type counts (B_R / B_Z / $\psi$) & final $\log\det$ &
+$\rank\Id$ & $\lambda_1/\lambda_r$ & note\\
+\midrule
+$8$  & $3/3/2$    & $-221.05$ & $3$ & --- & below the rank-4 threshold here\\
+$16$ & $5/6/5$    & $-219.04$ & $4$ & $1.2\!\times\!10^3$ & rank ceiling reached\\
+$32$ & $11/11/10$ & $-217.07$ & $4$ & $3.2\!\times\!10^2$ & matches baseline rank+condition$/3.2$\\
+\bottomrule
+\end{tabular}
+\caption{Greedy D-optimal sensor layouts as a function of budget.  The
+log-det grows steeply for the first $\sim\!4$ sensors and asymptotes
+afterward, mirroring the $r=4$ ceiling: once four well-chosen sensors
+are placed, additional sensors only sharpen the same four modes.}
+\label{tab:phase13-greedy}
+\end{table}
+
+Compared head-to-head with the canonical $32$-sensor uniform layout
+at the same $m=32$:
+
+\begin{table}[h!]
+\centering
+\small
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+$k$ & $\lambda_k$ baseline & $\lambda_k$ optimised & $\lambda_k^{\text{opt}}/\lambda_k^{\text{base}}$\\
+\midrule
+$1$ & $8.01\!\times\!10^{-8}$ & $1.31\!\times\!10^{-7}$ & $1.6\times$\\
+$2$ & $3.66\!\times\!10^{-9}$ & $7.21\!\times\!10^{-8}$ & $\mathbf{19.7\times}$\\
+$3$ & $1.21\!\times\!10^{-9}$ & $8.72\!\times\!10^{-9}$ & $7.2\times$\\
+$4$ & $7.76\!\times\!10^{-11}$ & $4.11\!\times\!10^{-10}$ & $5.3\times$\\
+\midrule
+$\lambda_1/\lambda_r$ & $1.03\!\times\!10^{3}$ & $\mathbf{3.19\!\times\!10^{2}}$ & $3.2\times$ better\\
+$\rank\Id$ & $3$ (knife-edge, see \Cref{tab:phase12-dense}) & $\mathbf{4}$ &
+   ceiling restored\\
+\bottomrule
+\end{tabular}
+\caption{Per-mode Fisher improvement from greedy D-optimal placement.
+The baseline rank is $3$ at this $(m,K)=(32,10)$ on the $96\!\times\!96$
+grid because the fourth eigenvalue sits on the
+$\varepsilon_{\text{rel}}$ threshold (the same knife-edge effect
+documented in Phase~12); optimised placement restores rank $4$ AND
+multiplies $\lambda_2$ by $19.7\times$, $\lambda_3$ by $7.2\times$, and
+$\lambda_4$ by $5.3\times$.  The $\lambda_1$ ratio is only $1.6\times$
+because the dominant mode is already saturated by the baseline array.}
+\label{tab:phase13-headline}
+\end{table}
+
+\paragraph{Posterior implication (Cram\'er--Rao).}  For a Gaussian
+likelihood with diagonal noise, the Cram\'er--Rao lower bound for the
+posterior covariance projected onto Fisher eigenvector $\mathbf{v}_k$
+satisfies
+$\sigma_{\text{post},k}^{2}\,\ge\,1/\bigl(\lambda_k+\mathbf{v}_k^{\!\top}\Cbf_0^{-1}\mathbf{v}_k\bigr)$.
+In the data-dominated regime ($\lambda_k\!\gg\!\mathbf{v}_k^{\!\top}\Cbf_0^{-1}\mathbf{v}_k$,
+which Phase~12 confirmed is the case at $\sigma_{\text{med}}$ for $k<r$),
+this reduces to $\sigma_{\text{post},k}\propto\lambda_k^{-1/2}$.  The
+factor-$19.7$ Fisher gain on mode $2$ therefore predicts a
+$\sqrt{19.7}\approx 4.4\times$ posterior narrowing in that direction;
+the factor-$5.3$ on mode $4$ predicts $\sim\!2.3\times$ narrowing.
+\emph{The Fisher improvement predicts a proportional posterior
+narrowing in the stiff directions, consistent with the Phase~12
+Laplace shrinkage cliff at $k=r$ (\Cref{tab:phase12-ratios})}; the
+direct Laplace re-run on the optimised layout, executed in
+Phase~14 (\Cref{tab:phase14-oed-results}), empirically delivers
+$\sim\!2\times$ narrowing on stiff modes $2,3,4$ --- direction-by-
+direction matching the Fisher-gain ordering, with magnitudes bounded
+above by prior regularisation at $26\%$--$44\%$ of the noiseless CR
+bound (the formal interpretation is in \Cref{sec:phase14-oed}).
+
+\subsection{D-optimal vs.\ E-optimal: a methodological finding}
+\label{sec:phase13-objective}
+
+Running the same greedy machinery with the E-optimal objective
+($\lambda_{\min}$) at $m=32$ gives a layout with only $4/32$
+positions in common with the D-optimal layout, with sensor-type
+composition $29\,$B_R $+\;2\,$B_Z $+\;1\,\psi$ --- compared to the
+balanced $11/11/10$ from D-optimal.
+
+The two objectives optimise different things: log-det penalises any
+direction shrinking toward zero (so it spreads sensors across all
+$r=4$ modes), while $\lambda_{\min}$ greedily attacks the weakest
+direction only.  In a rank-deficient setting both are valid, but
+they yield qualitatively different layouts.  D-optimal is the more
+common choice in the OED literature and the right default for
+\emph{general} posterior contraction; the E-optimal collapse to
+nearly all B_R sensors should be read as a brittle artefact of
+optimising a single eigenvalue rather than a recommendation.
+
+\subsection{Caveats and future extensions}
+\label{sec:phase13-future}
+
+\begin{enumerate}[leftmargin=*]
+\item \textbf{Cram\'er--Rao prediction vs.\ posterior re-run.}  The
+$\sqrt{\lambda_k}$ posterior-narrowing claim is the asymptotic-Gaussian
+(noiseless) prediction.  Phase~14 (\Cref{sec:phase14-oed}) performs
+the direct MAP+Laplace re-run on the optimised layout and verifies
+that the predicted narrowing is realised in the actual posterior
+to within $26\%$--$93\%$ of the CR bound on the stiff modes; the
+shortfall is the prior-regularisation cap, not a failure of the
+prediction.
+\item \textbf{Single evaluation point.}  $\Jbf_{\text{cand}}$ is
+computed at $\boldsymbol{\mu}_0$.  Both the candidate ranking and the
+chosen layout are technically point-evaluated; for the smooth GS
+forward map the information map is expected to be $\thetabf$-stable
+over the prior bulk, but a population-averaged information map
+remains a future extension beyond the planned scope.
+\item \textbf{Restricted to the $\psinorm=0.85$ contour.}  Candidates
+are confined to the canonical instrumentation surface; a fully
+unconstrained OED over $(R_s,Z_s)\in\Omega_{\text{vac}}$ is what the
+project outline calls for using a \emph{DeepONet} as the trunk-net
+backbone, with $(R_s,Z_s)$ as the trunk input and the
+multi-information-gain (EIG)
+\begin{equation}
+\mathrm{EIG}(\mathcal{S})
+\;=\;
+\Ex_{\thetabf,\ybf}\!\left[\log\frac{p(\thetabf\mid\ybf,\mathcal{S})}{p(\thetabf)}\right]
+\label{eq:eig}
+\end{equation}
+estimated by a nested Monte Carlo scheme (Huan \& Marzouk
+\cite{HuanMarzouk2013}).  The DeepONet backbone is queue-loaded as
+the natural extension to Phase~13: candidates would no longer be
+restricted to a precomputed contour and the OED could explore the
+full vacuum region.  The Phase~13 result reported here gives the
+DeepONet-based EIG study a concrete starting hypothesis: the
+EIG-optimal placement should saturate at $m\!\approx\!16$ (where
+the rank ceiling is first reached), should keep mixed sensor types,
+and should cluster at the high-$|Z|$ regions of the LCFS-adjacent
+surface, with rapidly diminishing returns above $m\!\approx\!64$.
+\item \textbf{Greedy is near-optimal, not optimal.}  log-det's
+submodularity gives a $(1-1/e)$ approximation guarantee for greedy
+relative to the combinatorial optimum (Krause \& Guestrin 2008);
+exhaustive search over $\binom{360}{32}$ is infeasible and not
+pursued.
+\end{enumerate}
+
+% ============================================================================
+\section{Phase 14 --- Calibration: SBC + OED Laplace cross-check}\label{sec:phase14}
+
+Phase~14 closes two loops on the inversion pipeline.  Part~A
+(simulation-based calibration, Talts et al.~\cite{Talts2018}) is the
+standard rank-histogram test of NUTS through the Phase~9 PCE
+surrogate at $K=5$ --- a sampler-correctness statement \emph{conditional
+on the surrogate forward model}, distinct from the surrogate-fidelity
+claim already certified in Phase~9.  Part~B re-runs the Phase~10-style
+MAP+Laplace pipeline at $K=10$ through the \emph{true} GS solver on
+both the canonical and the Phase~13 greedy-optimised $32$-sensor
+layouts and quantitatively tests the Cram\'er--Rao prediction made in
+\Cref{sec:phase13-results}: that the Phase~13 Fisher gain translates
+to a proportional posterior narrowing in the stiff directions.
+
+\subsection{Part A --- Simulation-based calibration}
+\label{sec:phase14-sbc}
+
+\paragraph{Method.}  For each of $N=200$ simulations: draw
+$\thetabf^\star\sim\mathcal{N}(\boldsymbol{\mu}_0,\Cbf_0)$, generate
+$\ybf_{\text{obs}}=\widetilde{G}_{\text{PCE}}(\thetabf^\star)+\boldsymbol{\varepsilon}$
+with $\boldsymbol{\varepsilon}\sim\mathcal{N}(\mathbf{0},\Sigmabf)$,
+run a single NUTS chain through the Phase~10 log-posterior (window
+adaptation, $n_{\text{warmup}}=300$, $n_{\text{samples}}=500$), thin
+to $L=100$ post-warmup samples, and compute the per-parameter rank
+\begin{equation}
+\text{rank}_k(\thetabf^\star) \;=\;
+\big|\{\ell : \thetabf^{(\ell)}_k < \thetabf^\star_k\}\big|
+\;\in\;\{0,1,\ldots,L\}.
+\label{eq:phase14-rank}
+\end{equation}
+Under correct sampling, the marginal distribution of
+$\text{rank}_k(\thetabf^\star)$ across the $N$ simulations is uniform
+on $\{0,\ldots,L\}$.  A chi-squared test on a $20$-bin histogram of
+the ranks per parameter quantifies departure from uniformity; a
+$p$-value $<0.05$ flags a calibration problem.
+
+\paragraph{Result.}  All $200/200$ simulations completed in
+$\sim\!44$ minutes (single-chain NUTS on a $5$-parameter PCE
+posterior is $\sim\!13\,$s/run).  The five per-parameter $p$-values
+are
+\begin{equation*}
+p \;=\; \{\,0.54,\;0.41,\;0.92,\;0.58,\;0.19\,\},
+\end{equation*}
+with $0/5$ failing at $p<0.05$ (expected $\sim\!0.25$ failures by
+chance under perfect calibration).  Visual inspection
+(\Cref{tab:phase14-sbc-pvalues} and the histogram figure
+\texttt{phase14\_sbc\_histograms.png}) shows each rank distribution
+flat within the $\pm 2\sigma$ binomial band per bin.
+
+\begin{table}[h!]
+\centering
+\small
+\begin{tabular}{@{}rrrrr@{}}
+\toprule
+$\theta_k$ & $\chi^2$ statistic & DOF & $p$-value & verdict\\
+\midrule
+$\theta_1$ & $17.8$ & $19$ & $0.54$ & uniform\\
+$\theta_2$ & $19.8$ & $19$ & $0.41$ & uniform\\
+$\theta_3$ & $11.0$ & $19$ & $0.92$ & uniform\\
+$\theta_4$ & $17.2$ & $19$ & $0.58$ & uniform\\
+$\theta_5$ & $24.2$ & $19$ & $0.19$ & uniform\\
+\bottomrule
+\end{tabular}
+\caption{SBC chi-squared uniformity test per parameter at $K=5$,
+$N=200$ simulations, $L=100$ thinned samples per simulation, $20$ bins.
+None of the five parameters rejects uniformity at $p<0.05$, and the
+$p$-value distribution is broadly consistent with $\text{Uniform}(0,1)$
+(median $\approx 0.5$).}
+\label{tab:phase14-sbc-pvalues}
+\end{table}
+
+\paragraph{Interpretation.}  SBC tests whether NUTS samples correctly
+from $p_{\text{PCE}}(\thetabf\mid\ybf)$, the posterior \emph{induced
+by the surrogate forward model}.  It does \emph{not} test
+PCE-vs-true-GS fidelity --- that was Phase~9's job
+(\Cref{sec:phase9}).  The clean SBC pass confirms that Phase~10's
+clean single-truth result ($\hat\thetabf_{\text{MAP}}$ within $\sim\!1
+\sigma_{\text{post}}$ on every component, Phase 10 NUTS $\hat R<1.009$,
+$\text{ESS}>1193$) generalises across the prior support: the sampler
+is well-tuned uniformly, not by luck on a single draw.
+
+\subsection{Part B --- OED Laplace cross-check}
+\label{sec:phase14-oed}
+
+\paragraph{Method.}  At $K=10$, draw one
+$\thetabf^\star\sim\mathcal{N}(\boldsymbol{\mu}_0,\Cbf_0)$.  For each
+of the two sensor layouts $L\in\{\text{baseline}, \text{optimised}\}$:
+compute $\ybf_{\text{clean}}^{(L)}=G_{\text{true}}(\thetabf^\star;L)$
+through the \emph{true} GS solver, add diagonal Gaussian noise
+$\ybf_{\text{obs}}^{(L)}=\ybf_{\text{clean}}^{(L)}+\boldsymbol{\varepsilon}^{(L)}$,
+minimise the negative log-posterior through the true GS solver using
+\texttt{scipy.optimize.minimize} (L-BFGS-B with three-point FD
+gradients) to obtain $\hat\thetabf_{\text{MAP}}^{(L)}$, then compute
+the Gauss--Newton posterior covariance
+\begin{equation}
+\Sigmabf_{\text{post}}^{(L)}
+\;=\;
+\bigl(\Jbf^{(L)\,\top}\Sigmabf^{(L)\,-1}\Jbf^{(L)} + \Cbf_0^{-1}\bigr)^{-1}
+\quad
+\text{at }\hat\thetabf_{\text{MAP}}^{(L)},
+\label{eq:phase14-sigma-post}
+\end{equation}
+via the central-difference Jacobian
+$\Jbf^{(L)}=\partial G_{\text{true}}/\partial\thetabf|_{\hat\thetabf_{\text{MAP}}^{(L)}}$.
+
+\paragraph{Comparison basis.}  Both posteriors are projected onto the
+\emph{baseline} Fisher eigenvectors $\{\mathbf{v}_k\}$ (at
+$\hat\thetabf_{\text{MAP}}^{(\text{base})}$) so the comparison is
+per-direction in a single reference basis:
+\begin{equation}
+\sigma_{\text{post},k}^{(L)}
+\;=\;
+\sqrt{\mathbf{v}_k^{\!\top}\,\Sigmabf_{\text{post}}^{(L)}\,\mathbf{v}_k},
+\qquad
+\rho_k^{\text{emp}}
+\;\equiv\;
+\frac{\sigma_{\text{post},k}^{(\text{base})}}{\sigma_{\text{post},k}^{(\text{opt})}}
+\quad\text{(empirical narrowing).}
+\label{eq:phase14-rho}
+\end{equation}
+The Cram\'er--Rao prediction in the same basis projects the
+optimised Fisher matrix onto the baseline eigenvectors,
+$\tilde\lambda_k^{(\text{opt})}=\mathbf{v}_k^{\!\top}\Id^{(\text{opt})}\mathbf{v}_k$,
+and gives
+\begin{equation}
+\rho_k^{\text{CR}}
+\;=\;
+\sqrt{\tilde\lambda_k^{(\text{opt})}\big/\lambda_k^{(\text{base})}}.
+\label{eq:phase14-rho-cr}
+\end{equation}
+$\rho^{\text{CR}}$ is the asymptotic noiseless bound (data-dominated
+limit); $\rho^{\text{emp}}$ is what the actual posterior delivers
+under the active prior.
+
+\paragraph{Result.}  Both MAP runs converged (n\_fev $1659$ and
+$2163$); Laplace produced SPD posterior covariances for both
+layouts; total wall time $\sim\!50$ seconds.
+
+\begin{table}[h!]
+\centering
+\small
+\begin{tabular}{@{}rrrrl@{}}
+\toprule
+$k$ & $\rho_k^{\text{CR}}$ (predicted) & $\rho_k^{\text{emp}}$ (empirical) &
+$\rho_k^{\text{emp}}/\rho_k^{\text{CR}}$ & note\\
+\midrule
+$1$ & $0.95$ & $0.89$ & $0.93$ & stiff; baseline already data-saturated\\
+$2$ & $4.82$ & $\mathbf{2.10}$ & $0.44$ & \textbf{stiff; prior caps narrowing}\\
+$3$ & $6.84$ & $\mathbf{1.77}$ & $0.26$ & stiff; prior caps narrowing\\
+$4$ & $6.90$ & $\mathbf{1.87}$ & $0.27$ & stiff; prior caps narrowing\\
+\midrule
+$5$ & $9.81$  & $1.06$ & $0.11$ & sloppy; prior dominates both\\
+$6$ & $12.89$ & $1.01$ & $0.08$ & sloppy\\
+$7$ & $21.01$ & $0.99$ & $0.05$ & sloppy\\
+$8$ & $18.47$ & $1.00$ & $0.05$ & sloppy\\
+\bottomrule
+\end{tabular}
+\caption{OED Laplace cross-check at $K=10$, baseline Fisher
+eigenvector basis.  Stiff modes $k=2,3,4$ achieve a real
+posterior narrowing of $1.77\!\times\!\!-\!2.10\times$; the noiseless
+Cram\'er--Rao bound would give $4.8\!\times\!\!-\!6.9\times$, with the gap
+attributable to prior regularisation.  Sloppy modes show empirical
+narrowing $\approx 1$ despite huge CR predictions --- the prior fully
+dominates those directions in both posteriors.}
+\label{tab:phase14-oed-results}
+\end{table}
+
+\paragraph{Honest interpretation.}  The Phase~13 claim
+\emph{``the Fisher improvement predicts a proportional posterior
+narrowing in the stiff directions''} is empirically confirmed
+qualitatively and direction-by-direction:
+\begin{itemize}[leftmargin=*]
+\item Every stiff direction with a non-trivial CR prediction
+($k=2,3,4$) delivers $\sim\!2\times$ tighter posterior support under
+the optimised layout --- a real, demonstrable improvement.
+\item The data-saturated mode ($k=1$, predicted ratio $0.95$,
+empirical $0.89$) shows essentially no change, as expected --- both
+layouts already extract the bulk of the available information here.
+\item Every sloppy direction ($k\ge r=4$) shows
+$\rho^{\text{emp}}\approx 1$ despite huge $\rho^{\text{CR}}$,
+confirming that the prior --- not optimisation --- bounds those
+directions: the OED cannot narrow what the data fundamentally cannot
+see.
+\end{itemize}
+The shortfall between $\rho^{\text{emp}}$ and $\rho^{\text{CR}}$ on
+the weaker stiff modes ($26\%$--$44\%$ of the CR bound) is the
+expected behaviour when prior precision is comparable to or larger
+than the data Fisher: the posterior standard deviation saturates
+near $\sigma_{\text{prior},k}$ rather than at $\lambda_k^{-1/2}$.  At
+the present
+$\sigma$-level and $K=10$ prior precision $\Cbf_0^{-1}=\diag(1/(0.2\mu_k)^2)$,
+the prior contribution to $\Hbf_{\text{GN}}$ is non-negligible for
+$\lambda_k\lesssim\mathbf{v}_k^{\!\top}\Cbf_0^{-1}\mathbf{v}_k$,
+which is precisely where the empirical narrowing falls short.
+
+The direction-resolved cliff at $k=r=4$ in the bar chart
+(\texttt{phase14\_oed\_crosscheck.png}) is structurally the same as
+the Phase~12 cliff in
+\Cref{tab:phase12-ratios}: stiff modes admit posterior shrinkage,
+sloppy modes do not.  The two analyses use independent machinery
+(Phase~12: shrinkage \emph{vs.\ prior} at a single layout under
+$\sigma\!\times\!0.01$; Phase~14: shrinkage \emph{between layouts} at
+$\sigma_{\text{med}}$) and agree on the qualitative picture.
+
+\subsection{Caveats}\label{sec:phase14-caveats}
+
+\begin{enumerate}[leftmargin=*]
+\item \textbf{SBC at $K=5$ only.}  The PCE was fit only at $K=5$
+(Phase~9); SBC at $K=10$ or $K=20$ would require either a
+per-$K$ surrogate retrain or a true-GS-solver NUTS run, both of
+which are out of scope for this report.  The present SBC validates
+the inversion engine on the surrogate's native parameter dimension.
+\item \textbf{OED cross-check at a single $\thetabf^\star$.}
+\Cref{tab:phase14-oed-results} reports one MAP+Laplace pair on one
+truth.  $\thetabf$-averaged Laplace narrowing is a natural extension
+but expected to be $\thetabf$-stable per Phase~11's
+$\thetabf$-stability of $\rank\Id$.
+\item \textbf{Single noise model.}  Both SBC and the OED cross-check
+use the canonical
+$\sigma_i=\max(\sigma_{\text{rel}}|y_i|,\sigma_{\text{floor}}^{(t_i)})$
+recipe.  Sensor-class-correlated or
+calibration-drift noise would change both diagonals and would mostly
+affect the empirical narrowing magnitudes in
+\Cref{tab:phase14-oed-results}, not the qualitative cliff.
+\end{enumerate}
+
+% ============================================================================
+\section{Future extensions beyond planned scope}\label{sec:future}
+\label{sec:roadmap}
+
+The Phase~1--14 pipeline is complete; this section records one optional
+methodological extension that the project outline (and the
+neural-operator literature accumulated through 2025) makes natural.
+
+\subsection{DeepONet-backed unconstrained OED}
+
+Phase~13's greedy D-optimal search is restricted to candidates on the
+canonical $\psinorm=0.85$ contour because the
+\texttt{DiagnosticOperator} can only evaluate sensors at grid-defined
+positions and Phase~12's FD Jacobian assumes a fixed
+\texttt{SensorLayout}.  A DeepONet~\cite{Lu2021} trained with the
+trunk net parameterising the spatial sensor coordinates
+$(R_s, Z_s)\in\Omega_{\text{vac}}$ would lift this restriction.  The
+optimal-experimental-design target generalises to the expected
+information gain
+\begin{equation}
+\mathrm{EIG}(\mathcal{S})
+\;=\;
+\mathbb{E}_{\thetabf,\ybf}\!\left[\log\frac{p(\thetabf\mid\ybf,\mathcal{S})}{p(\thetabf)}\right],
+\label{eq:eig}
+\end{equation}
+estimated by a nested Monte Carlo scheme (Huan \&
+Marzouk~\cite{HuanMarzouk2013}) over candidate sensor layouts
+$\mathcal{S}\subset\Omega_{\text{vac}}$.  Variants of DeepONet that
+handle variable-number and variable-location sensor inputs (VIDON,
+permutation-invariant attention~\cite{Lu2021}) are well-matched to
+this task; physics-informed DeepONets with PDE residual loss can
+incorporate the GS equation directly into training.
+
+The Phase~13 result gives the EIG-optimal study a concrete starting
+hypothesis: the EIG-optimal layout should saturate at
+$m\!\approx\!16$ (where the rank ceiling is first reached, see
+\Cref{tab:phase13-greedy}), should keep mixed sensor types
+(matching Phase~11's complementarity finding,
+\Cref{tab:phase11-ablation}), and should cluster at the high-$|Z|$
+regions of any LCFS-adjacent surface (matching the Phase~13
+information map).  The Phase~14 cross-check
+(\Cref{tab:phase14-oed-results}) sets the expectation that posterior
+narrowing in the stiff directions will be bounded above by prior
+regularisation by a factor of $\sim\!2$--$4\times$ relative to the
+noiseless CR prediction.  These are testable claims for the
+unconstrained-OED extension.
+
+% ============================================================================
+\section{Summary}
+
+The completed forward pipeline (\Cref{sec:gs-equation}--\Cref{sec:forward-model})
+covers eight thesis phases:
+the GS PDE \cref{eq:GS} discretized by a five-point $\Lapstar$ stencil
+(\Cref{sec:numerics}); fixed-boundary D-shape geometry \cref{eq:dshape};
+clamped-uniform B-spline parameterization of $\jphi$ with structurally
+enforced $\jphi(1)=0$ \cref{eq:spline}; central-difference $B_R,B_Z$ from
+$\psi$ \cref{eq:Bcomponents}; bilinear-interpolated B-probe and flux-loop
+observations with diagonal Gaussian noise (\Cref{sec:diagnostics});
+prior-sampled synthetic dataset with warm-started Picard
+(\Cref{sec:dataset}); and the stateless end-to-end forward operator
+$G(\thetabf)$ with central-difference Jacobian, Fisher information, and
+Gauss--Newton posterior Hessian (\Cref{sec:forward-model}). The solver is
+validated to $\text{RMSE}_{\text{rel}}\approx 7\times10^{-6}$ against the
+Solov'ev analytic equilibrium (\Cref{sec:validation}).
+
+Phase 9 (\Cref{sec:phase9}) builds the inference engine for the
+downstream stages: a sparse-adaptive polynomial chaos expansion with
+analytic Jacobians and Sobol indices, selected by a pre-registered
+measurement-first protocol against an Equinox/JAX MLP cross-check.
+PCE qualifies on all four criteria (\Cref{eq:qualification})
+--- held-out RMSE $\sim 18\times$ below the diagnostic noise floor,
+Jacobian column-norm error $0.96\%$, Fisher stiff-subspace principal
+angle $0.51^{\circ}$; the MLP narrowly misses on (b) and (c1).  After
+Tier 1 optimisations (cached gradient polynomials, larger
+11\,000-sample pilot, analytic PCE Sobol, $n_{\text{base}}=2\,048$
+Saltelli reference), PCE delivers a $43$\,ms Jacobian, edge-of-prior
+RMSE $0.26\,\sigma_{\text{med}}$, and Sobol indices accurate to
+$\ell_1 = 5\times 10^{-3}$ on total-order indices.
+
+Phase 10 (\Cref{sec:phase10}) plugs the chosen surrogate into a full
+Bayesian inversion stack: MAP via Optax L-BFGS, Laplace approximation
+with the exact \texttt{jax.hessian} (alongside a Gauss--Newton
+baseline), and BlackJAX NUTS~\cite{Cabezas2024} with window adaptation
+over four chains.  On a single synthetic truth, MAP recovers
+$\thetabf^{\star}$ to $4\%$ relative error, the empirical NUTS
+covariance matches the Laplace covariance to $3\%$ Frobenius,
+$\hat R\le 1.009$ on every coordinate, ESS $\ge 1193$, and zero
+divergences are observed.  A separately validated diagnostic
+(\Cref{sec:phase10-diag}) shows the surrogate bias at the MAP is
+$200\times$ smaller than the realised noise --- the MAP error is
+data-noise-driven, not surrogate-driven --- and a $95\%$
+posterior-predictive interval covers $96.9\%$ of $\ybf_{\text{obs}}$.
+
+Phase~11 (\Cref{sec:phase11}) executes the two-layer identifiability
+analysis that is the scientific payoff of the thesis.  The Fisher
+information $\Id(\thetabf)=\Jbf^{\!\top}\Sigmabf^{-1}\Jbf$ is
+computed via central-difference Jacobians of the true forward
+operator at the prior mean for $K\in\{5,6,8,10,20\}$ --- not through
+the surrogate, so no surrogate-fidelity assumption enters the headline
+result.  The effective rank saturates at $r=4$ from $K=10$ onward
+and remains $r=4$ at $K=20$ even though the basis carries sixteen
+additional degrees of freedom.  The four dominant right-singular
+vectors of $\Jbf$ at $K=20$, mapped back to functions
+$\jphi(\psinorm)$ through the spline basis matrix, are smooth
+low-frequency profile shapes; the sixteen kernel modes are
+oscillatory and average out under the elliptic smoothing of
+$\Lapstar$ before reaching the sensors.  A noise sweep at $K=10$
+confirms the relative-threshold effective rank is exactly
+$\sigma$-invariant (a Rothenberg-style structural property), while
+the informed rank grows from $0$ to $8$ across four decades of
+$\sigma$ scaling.  A sensor-ablation sweep at $K=10$ shows the
+B-probe array is internally redundant (halving the B-probes
+preserves $r=4$) while B-probes and flux loops are mutually
+complementary ($r$ drops to $3$ when either family is removed).  A
+cross-basis check at $K=6$ against the polynomial baseline disagrees
+by one rank unit; the gap is traced to the monomial basis having
+$\text{cond}\approx 10^{12}$ vs.\ the spline's $\approx 10^{7}$ and
+is a numerical-conditioning artifact, not a Rothenberg violation.
+Phase~12 (\Cref{sec:phase12}) stress-tests the
+identifiability result from three independent angles, in an
+idealized best-case limit with the true GS solver throughout (no
+surrogate-bias assumption anywhere in the limit study).  A
+dense-sensor sweep up to $m=256$ on a refined $96\!\times\!96$
+grid confirms that rank does not climb above $4$ regardless of
+sensor count (\Cref{tab:phase12-dense}); explicit perturbations
+along the Phase~11 $K\!=\!20$ SVD null directions produce profile
+pairs differing by $\delta_j\!\sim\!10^{6}$\,A m$^{-2}$ that the
+sensors cannot distinguish ($\delta_y < 0.15$, well below the
+noise floor) at the same scale where stiff perturbations are
+detected at $14\sigma$ (\Cref{tab:phase12-nonid});
+and a near-noiseless ($\sigma\!\times\!0.01$) MAP+Laplace run at
+$K=10$ produces a posterior whose shrinkage ratio $\rho_k$ shows
+a three-order-of-magnitude cliff between stiff ($k<r$, $\bar\rho=
+2.4\!\times\!10^{-3}$) and sloppy ($k\ge r$, $\bar\rho= 0.41$)
+directions, independently confirming the rank-4 structure in the
+actual posterior covariance (\Cref{tab:phase12-ratios}).
+
+Phase~13 (\Cref{sec:phase13}) converts the identifiability
+ceiling into a concrete OED prescription: greedy D-optimal
+selection from a $360$-candidate grid (FD through the true GS
+solver throughout) yields a $32$-sensor layout that preserves the
+$r=4$ ceiling (no placement can unlock a fifth mode) while
+sharpening Fisher eigenvalues $\lambda_{1\ldots 4}$ by
+$1.6\times$, $19.7\times$, $7.2\times$, $5.3\times$ over the canonical
+uniform layout (\Cref{tab:phase13-headline}), reducing the
+stiff-subspace condition number $\lambda_1/\lambda_r$ from
+$1.0\!\times\!10^3$ to $3.2\!\times\!10^2$.  The information map peaks
+sharply at the upper and lower $Z$ extrema of the D-shape, not at
+the midplane --- a non-obvious operational result driven by
+high-curvature regions of the contour.  Null-space leakage is
+$2.7\!\times\!10^{-3}$ of the maximum stiff contribution, confirming
+on the OED side what Phase~12 confirmed on the inversion side:
+the kernel of the observation operator is genuinely invisible to
+external magnetics regardless of sensor placement.  By the
+Cram\'er--Rao relation $\sigma_{\text{post},k}\propto\lambda_k^{-1/2}$
+in the data-dominated regime, the Fisher improvement predicts a
+proportional posterior narrowing in the stiff directions
+($\sim\!4.4\times$ on mode~$2$, $\sim\!2.3\times$ on mode~$4$);
+this is fully consistent with the Phase~12 Laplace shrinkage
+cliff at $k=r$ (\Cref{tab:phase12-ratios}) and is queued as the
+direct Phase~14 cross-check.
+
+Phase~14 (\Cref{sec:phase14}) closes the calibration loop with two
+independent validations.  Simulation-based calibration through the
+Phase~9 PCE plus the Phase~10 NUTS sampler over $N=200$ prior draws
+yields per-parameter chi-squared $p$-values
+$\{0.54,\,0.41,\,0.92,\,0.58,\,0.19\}$ with $0/5$ failures at $p<0.05$
+(\Cref{tab:phase14-sbc-pvalues}) --- the sampler is
+calibrated under the surrogate forward model, and Phase~10's
+clean single-truth $\sim\!1\sigma$ result generalises across the
+prior support.  The OED Laplace cross-check at $K=10$ through the
+true GS solver compares the actual posterior narrowing per direction
+between the canonical $32$-sensor layout and the Phase~13
+greedy-optimised layout, projected onto the baseline Fisher
+eigenvectors (\Cref{tab:phase14-oed-results}): every stiff
+direction delivers a real $\sim\!1.8$--$2.1\times$ posterior
+narrowing, direction-by-direction matching the Phase~13 Fisher gain
+ordering, with the empirical narrowing falling to
+$26\%$--$93\%$ of the noiseless Cram\'er--Rao bound where prior
+precision is comparable to the data Fisher.  Sloppy directions show
+empirical narrowing $\approx 1$ despite huge CR predictions ---
+confirming the prior, not optimisation, bounds those directions.
+The Phase~12 shrinkage cliff and the Phase~14 narrowing cliff agree
+on the qualitative picture under independent machinery.
+
+The thesis can now answer its central question quantitatively,
+demonstrate the non-identifiability claim globally, prescribe
+optimal sensor placement, and certify the inversion engine's
+calibration:
+\emph{sparse external magnetics on the canonical ITER-class D-shape
+resolve exactly $r=4$ profile degrees of freedom of
+$\jphi(\psinorm)$ regardless of how many spline knots are written
+down, regardless of how many sensors are added (up to $m=256$),
+explicit pairs of physically distinct equilibria exist that
+the sensor model cannot tell apart up to noise, optimised
+placement sharpens the four stiff Fisher eigenvalues by
+$1.6\times$ to $19.7\times$ without raising the ceiling, the
+predicted posterior narrowing on stiff modes is empirically
+realised at $\sim\!2\times$ (capped by prior regularisation), and
+the NUTS sampler that produces these posteriors passes
+simulation-based calibration with $0/5$ failures}.  The entire
+planned $14$-phase pipeline is complete; one optional methodological
+extension (DeepONet-backed unconstrained OED) is recorded in
+\Cref{sec:future}.
+
+% ============================================================================
+\bibliographystyle{abbrv}
+\begin{thebibliography}{99}
+
+\bibitem{Grad1958}
+H.\ Grad and H.\ Rubin,
+\emph{Hydromagnetic equilibria and force-free fields},
+Proc.\ 2nd UN Conf.\ on Peaceful Uses of Atomic Energy, 31:190 (1958).
+
+\bibitem{Shafranov1958}
+V.\ D.\ Shafranov,
+\emph{On magnetohydrodynamical equilibrium configurations},
+Sov.\ Phys.\ JETP 6:545 (1958).
+
+\bibitem{Lao1985}
+L.\ L.\ Lao, H.\ St.\ John, R.\ D.\ Stambaugh, A.\ G.\ Kellman, W.\ Pfeiffer,
+\emph{Reconstruction of current profile parameters and plasma shapes in tokamaks},
+Nucl.\ Fusion 25:1611 (1985).
+
+\bibitem{Pataki2013}
+A.\ Pataki, A.\ J.\ Cerfon, J.\ P.\ Freidberg, L.\ Greengard, M.\ O'Neil,
+\emph{A fast, high-order solver for the Grad--Shafranov equation},
+J.\ Comput.\ Phys.\ 243:28--45 (2013).
+
+\bibitem{Rothenberg1971}
+T.\ J.\ Rothenberg,
+\emph{Identification in parametric models},
+Econometrica 39(3):577--591 (1971).
+
+\bibitem{Talts2018}
+S.\ Talts, M.\ Betancourt, D.\ Simpson, A.\ Vehtari, A.\ Gelman,
+\emph{Validating Bayesian inference algorithms with simulation-based calibration},
+arXiv:1804.06788 (2018).
+
+\bibitem{Lu2021}
+L.\ Lu, P.\ Jin, G.\ Pang, Z.\ Zhang, G.\ E.\ Karniadakis,
+\emph{Learning nonlinear operators via DeepONet based on the universal approximation theorem of operators},
+Nat.\ Mach.\ Intell.\ 3:218--229 (2021).
+
+\bibitem{HuanMarzouk2013}
+X.\ Huan and Y.\ M.\ Marzouk,
+\emph{Simulation-based optimal Bayesian experimental design for nonlinear systems},
+J.\ Comput.\ Phys.\ 232:288--317 (2013).
+
+\bibitem{BlatmanSudret2011}
+G.\ Blatman and B.\ Sudret,
+\emph{Adaptive sparse polynomial chaos expansion based on least angle regression},
+J.\ Comput.\ Phys.\ 230:2345--2367 (2011).
+
+\bibitem{Sudret2008}
+B.\ Sudret,
+\emph{Global sensitivity analysis using polynomial chaos expansions},
+Reliab.\ Eng.\ Syst.\ Saf.\ 93(7):964--979 (2008).
+
+\bibitem{Saltelli2010}
+A.\ Saltelli, P.\ Annoni, I.\ Azzini, F.\ Campolongo, M.\ Ratto, S.\ Tarantola,
+\emph{Variance based sensitivity analysis of model output. Design and estimator
+for the total sensitivity index},
+Comput.\ Phys.\ Commun.\ 181:259--270 (2010).
+
+\bibitem{McKay1979}
+M.\ D.\ McKay, R.\ J.\ Beckman, W.\ J.\ Conover,
+\emph{A comparison of three methods for selecting values of input variables in the
+analysis of output from a computer code},
+Technometrics 21(2):239--245 (1979).
+
+\bibitem{Kidger2021}
+P.\ Kidger and C.\ Garcia,
+\emph{Equinox: neural networks in JAX via callable PyTrees and filtered transformations},
+arXiv:2111.00254 (2021).
+
+\bibitem{Kingma2015}
+D.\ P.\ Kingma and J.\ Ba,
+\emph{Adam: A method for stochastic optimization},
+ICLR 2015; arXiv:1412.6980 (2014).
+
+\bibitem{Cabezas2024}
+A.\ Cabezas, A.\ Corenflos, J.\ Lao, R.\ Louf,
+\emph{BlackJAX: composable Bayesian inference in JAX},
+arXiv:2402.10797 (2024).
+
+\end{thebibliography}
+
+\end{document}

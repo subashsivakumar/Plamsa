@@ -1,0 +1,64 @@
+With TACC, compute stops being a constraint. Here's what opens up, ranked by impact on citability:                                                         
+                                                                                                                                                             
+  1. Free-boundary extension                                                                                                                                 
+                                                                                                                                                             
+  Right now you're fixed-boundary — geometry is known. Real tokamak reconstruction is free-boundary — the plasma shape itself is unknown. If you extend your 
+  solver to free-boundary (even simplified), your identifiability results apply to the actual problem EFIT solves. That makes your work directly citable by  
+  the fusion diagnostics community, not just a synthetic exercise.                                                                                           
+                                                            
+  This is hard but it's the single highest-impact upgrade.
+
+  2. High-dimensional profile spaces                                                                                                                         
+  
+  With 5 spline coefficients, your identifiability result is "some of these 5 are sloppy." Interesting but limited. With TACC you could go to K=15-20        
+  coefficients, generate 500k training samples, and show the scaling law: how does the number of identifiable directions grow (or plateau) as profile
+  complexity increases? That's a result people would cite — it answers "how much resolution can magnetics ever give you?"                                    
+                                                            
+  3. Full SBC at scale                                                                                                                                       
+  
+  Instead of 1000 SBC runs, do 10,000. Instead of one noise level, sweep 10 noise levels × 5 sensor counts × 3 profile dimensions = 150 configurations × 1000
+   SBC runs each. On TACC that's an afternoon. The result: a comprehensive identifiability phase diagram — axes are (noise level, sensor count, profile
+  dimension), color is number of identifiable directions. Nobody has made this plot for GS reconstruction.                                                   
+                                                            
+  4. Realistic sensor geometries
+
+  Instead of idealized equally-spaced probes, use actual ITER/SPARC/DIII-D sensor layouts from published papers. Your identifiability results then directly  
+  answer: "what can ITER's magnetics actually resolve?" That's immediately citable by anyone working on those machines.
+                                                                                                                                                             
+  5. Multiple equilibrium classes                           
+
+  Don't just test one ITER-like geometry. Run the full pipeline for:                                                                                         
+  - Low aspect ratio (spherical tokamak — NSTX-like)
+  - High aspect ratio (conventional — ITER-like)                                                                                                             
+  - High beta vs low beta equilibria                        
+  - Different elongation/triangularity                                                                                                                       
+                                                            
+  Show how identifiability depends on machine geometry. That's a result relevant to every tokamak design effort.                                             
+                                                                                                                                                             
+  6. Comparison: magnetics alone vs magnetics + internal measurements                                                                                        
+                                                                                                                                                             
+  Add one or two internal diagnostics (e.g., MSE — motional Stark effect, gives q-profile information). Show quantitatively how much identifiability         
+  improves. The punchline: "magnetics alone can identify K directions; adding MSE at 5 locations unlocks K+3 directions." That tells experimentalists exactly
+   what their internal diagnostics buy them.                                                                                                                 
+                                                            
+  ---
+  My ranking for your thesis:
+                             
+  ┌────────────────────────────────────┬────────────────────────────────────────────┬───────────────┬───────────────────────────┐
+  │            Improvement             │                   Impact                   │    Effort     │          Do it?           │                            
+  ├────────────────────────────────────┼────────────────────────────────────────────┼───────────────┼───────────────────────────┤
+  │ #3 SBC at scale + phase diagram    │ Very high — novel result, clean figure     │ Low with TACC │ Yes, definitely           │                            
+  ├────────────────────────────────────┼────────────────────────────────────────────┼───────────────┼───────────────────────────┤
+  │ #2 High-dim profile scaling law    │ Very high — answers a fundamental question │ Medium        │ Yes                       │                            
+  ├────────────────────────────────────┼────────────────────────────────────────────┼───────────────┼───────────────────────────┤                      
+  │ #5 Multiple geometries             │ High — broadens applicability              │ Medium        │ Yes                       │                            
+  ├────────────────────────────────────┼────────────────────────────────────────────┼───────────────┼───────────────────────────┤  
+  │ #4 Realistic sensor layouts        │ High — makes results actionable            │ Low           │ Yes                       │
+  ├────────────────────────────────────┼────────────────────────────────────────────┼───────────────┼───────────────────────────┤               
+  │ #6 Magnetics vs magnetics+internal │ Very high — huge practical relevance       │ Medium        │ Yes if time               │
+  ├────────────────────────────────────┼────────────────────────────────────────────┼───────────────┼───────────────────────────┤                       
+  │ #1 Free-boundary                   │ Highest impact but hardest                 │ Very high     │ Only if ahead of schedule │
+  └────────────────────────────────────┴────────────────────────────────────────────┴───────────────┴───────────────────────────┘                            
+                                                            
+  With TACC, improvements #2-5 are all feasible within your timeline. #3 alone — the identifiability phase diagram — could be the figure that gets your paper
+   cited.                           

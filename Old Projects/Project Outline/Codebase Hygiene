@@ -1,0 +1,544 @@
+CODEBASE OUTLINE — Phases 4-8 API Design
+==========================================
+
+This document defines the API design and implementation plan for the remaining
+GS solver phases. All new code goes in Grad-Shafranov Solver/gs_solver/.
+
+
+COMPLETED (Phases 1-3)
+======================
+
+Phase 1: Geometry + Grids
+  - config.py: GSConfig, GridConfig, GeometryConfig, SolverConfig, ProfileConfig, DiagnosticConfig, DatasetConfig
+  - geometry.py: PlasmaBoundary (ABC), CircularBoundary, DShapeBoundary, PolygonBoundary
+  - grids.py: RectangularGrid, make_grid
+
+Phase 2: Operator + Solver
+  - operator.py: build_laplacian_star, build_boundary_rhs, find_magnetic_axis, compute_psinorm
+  - solver.py: FixedBoundaryGSSolver, EquilibriumResult
+  - profiles.py: ProfileModel (ABC), ConstantProfile, PolynomialProfile
+
+Phase 3: Validation
+  - validation.py: SolovevProfile, SolovevBenchmark, solovev_psi, fit_solovev_coeffs
+
+
+PHASE 4: Spline Profile Models
+================================
+
+File: profiles.py (extend existing)
+
+New class:
+
+  class SplineProfile(ProfileModel):
+      """B-spline j_phi(psi_bar) with non-negative coefficients and j_phi(1) = 0.
+
+      Uses scipy.interpolate.BSpline on [0, 1].
+      Last basis function dropped or constrained so j_phi(1) = 0.
+      Non-negativity enforced by clipping coeffs >= 0.
+
+      Parameters
+      ----------
+      coeffs  : (n_knots,) array -- the theta vector for Bayesian inversion
+      n_knots : int, default 5
+      degree  : int, default 3 (cubic)
+      """
+
+      def __init__(self, coeffs, n_knots=5, degree=3): ...
+      def jphi(self, psinorm) -> ndarray: ...       # evaluate spline
+      @property
+      def parameter_vector(self) -> ndarray: ...     # returns coeffs
+      def set_parameter_vector(self, theta): ...     # updates coeffs, rebuilds spline
+
+Design decision: Direct j_phi parameterization ONLY for the full pipeline first.
+Separate p'(psi_bar) + FF'(psi_bar) parameterization deferred to v2.
+Rationale: The Bayesian inversion and identifiability analysis work the same
+regardless -- theta maps to observables either way. End-to-end pipeline first.
+
+LIMITATION: The j_phi-only parameterization lumps pressure gradient and toroidal
+field contributions into a single scalar profile. This means:
+  - We cannot separately constrain p'(psi) and FF'(psi).
+  - Identifiability results apply to the composite j_phi, not to p' or FF' individually.
+  - B_phi = F(psi)/R is not computable in v1 (requires the p'/FF' split).
+  - Results generalize to the two-function case only if the forward map structure
+    is similar — this must be stated as a thesis limitation.
+
+Tests (test_profiles.py, extend):
+  - j_phi(0) > 0 for positive coefficients
+  - j_phi(1) = 0 (hard boundary constraint)
+  - j_phi >= 0 everywhere on [0, 1]
+  - parameter_vector roundtrip: set -> get matches
+  - Spline smoothness: no discontinuities in j_phi or its derivative
+  - Reproduces PolynomialProfile results for equivalent coefficients
+
+
+PHASE 5: Post-Processing
+==========================
+
+File: postprocess.py (new)
+
+  @dataclass
+  class MagneticField:
+      BR: ndarray    # (nr, nz) -- radial field [T]
+      BZ: ndarray    # (nr, nz) -- vertical field [T]
+      Bpol: ndarray  # (nr, nz) -- poloidal magnitude sqrt(BR^2 + BZ^2)
+      # Bphi: None in v1 (requires F(psi), only available with p'/FF' split)
+
+  def compute_magnetic_field(result: EquilibriumResult) -> MagneticField:
+      """Compute B_R, B_Z from psi via central finite differences.
+
+      B_R = -(1/R) * d_psi/dZ    (central differences, one-sided at boundaries)
+      B_Z =  (1/R) * d_psi/dR    (central differences, one-sided at boundaries)
+      Bpol = sqrt(BR^2 + BZ^2)
+
+      Only computed at interior (masked) points. Exterior set to 0.
+      """
+
+  def compute_flux_surfaces(result: EquilibriumResult, levels: ndarray) -> list[ndarray]:
+      """Extract psi_bar = const contours via matplotlib contour.
+      Returns list of (R, Z) arrays for each level.
+      Used for thesis plots, not pipeline-critical."""
+
+  def compute_safety_factor(result: EquilibriumResult, field: MagneticField) -> ndarray:
+      """q(psi_bar) -- requires B_phi. Deferred to v2 (needs F(psi))."""
+
+Priority: compute_magnetic_field is pipeline-critical (needed by diagnostics).
+          flux_surfaces and safety_factor are for thesis plots only.
+
+Tests (test_postprocess.py, new):
+  - Solovev benchmark: analytic BR, BZ vs FD-computed at interior points
+  - BR, BZ are zero outside plasma mask
+  - Bpol >= 0 everywhere
+  - Second-order convergence: error halves when grid doubles
+
+
+PHASE 6: Diagnostics
+======================
+
+File: diagnostics.py (new)
+
+This is the OBSERVATION OPERATOR -- the most critical module for correctness.
+Maps equilibrium -> measurement vector. Errors here corrupt the entire inversion.
+
+  @dataclass
+  class SensorLayout:
+      """Positions and types of magnetic sensors."""
+      R: ndarray           # (n_sensors,) -- R coordinates [m]
+      Z: ndarray           # (n_sensors,) -- Z coordinates [m]
+      types: list[str]     # 'BR', 'BZ', or 'flux' per sensor
+
+      @property
+      def n_sensors(self) -> int: return len(self.R)
+
+      @classmethod
+      def default_layout(cls, config: DiagnosticConfig,
+                         boundary: PlasmaBoundary) -> "SensorLayout":
+          """Place sensors on the ψ̄ ≈ 0.95 surface inside the plasma.
+
+          Placement: n_bprobes locations evenly spaced in poloidal angle
+          on the ψ̄ = 0.95 surface (or nearest grid contour).
+          n_flux_loops locations similarly spaced.
+
+          B-probes: measure BR and BZ (2 values per physical probe location).
+          Flux loops: measure psi at the sensor location (v1 simplification;
+              real flux loops measure total poloidal flux through a loop, i.e.
+              a line integral, not a point value).
+
+          WHY INTERIOR PLACEMENT: In a fixed-boundary solver, ψ is only
+          solved inside the plasma mask. BR and BZ are set to 0 outside the
+          mask (postprocess.py). Sensors must therefore be inside the mask.
+
+          WHY ψ̄ ≈ 0.95 APPROXIMATES EXTERNAL MEASUREMENTS: The j_φ(1) = 0
+          constraint means no surface currents at the LCFS, so B is continuous
+          across the plasma boundary. Near-boundary interior field values are
+          very close to what an external sensor just outside the LCFS would
+          measure. The difference is only from vacuum propagation effects
+          (field decay, vessel geometry), which are small for near-boundary
+          sensors. This approximation must be stated as a thesis limitation.
+          Truly external measurements require vacuum field propagation via
+          Green's functions (free-boundary formulation).
+          """
+
+  @dataclass
+  class NoiseModel:
+      """Diagonal Gaussian noise: eps ~ N(0, Sigma), Sigma = diag(sigma^2)."""
+      sigma: ndarray  # (n_obs,) -- per-observation standard deviation
+
+      @classmethod
+      def from_config(cls, config: DiagnosticConfig,
+                      y_clean: ndarray) -> "NoiseModel":
+          """sigma_i = max(noise_level * |y_i|, noise_floor)
+          noise_floor depends on measurement type (B vs flux)."""
+
+      def sample(self, rng: np.random.Generator) -> ndarray:
+          """Draw one noise realization eps ~ N(0, diag(sigma^2))."""
+
+      def log_likelihood(self, y_obs: ndarray, y_pred: ndarray) -> float:
+          """-0.5 * sum((y_obs - y_pred)^2 / sigma^2) + constant"""
+
+      @property
+      def covariance_diagonal(self) -> ndarray:
+          """sigma^2 -- the diagonal of Sigma."""
+
+  class DiagnosticOperator:
+      """Maps EquilibriumResult -> observation vector y in R^m."""
+
+      def __init__(self, layout: SensorLayout, grid: RectangularGrid):
+          # Pre-compute bilinear interpolation weights for sensor locations
+          # on the grid (4 nearest grid points per sensor).
+
+      def observe(self, result: EquilibriumResult) -> ndarray:
+          """Compute y_pred from a converged equilibrium.
+
+          Steps:
+            1. Compute d_psi/dR, d_psi/dZ on full grid (central differences)
+            2. BR = -(1/R) * d_psi/dZ, BZ = (1/R) * d_psi/dR at grid points
+            3. Bilinear interpolation to sensor locations
+            4. For flux sensors: interpolate psi directly
+            5. Return concatenated observation vector y_pred in R^m
+
+          Observation vector layout:
+            y = [BR_1, ..., BR_n, BZ_1, ..., BZ_n, psi_1, ..., psi_k]
+          where n = n_bprobes, k = n_flux_loops, m = 2n + k.
+          """
+
+      def observe_with_noise(self, result, noise_model, rng) -> ndarray:
+          """y = observe(result) + noise_model.sample(rng)"""
+
+      @property
+      def n_obs(self) -> int:
+          """Total observation dimension m = 2*n_bprobes + n_flux_loops."""
+
+Tests (test_diagnostics.py, new):
+  - Solovev benchmark: analytic BR, BZ at sensor locations vs observed values
+  - Observation vector shape matches 2*n_bprobes + n_flux_loops
+  - Noise model: sample mean -> 0, sample std -> sigma (statistical test)
+  - Log-likelihood: matches manual computation for known y_obs, y_pred
+  - Sensor placement: all sensors inside plasma mask (NOT just computational domain —
+    sensors outside the mask read 0 because BR, BZ are only defined inside the mask)
+  - Bilinear interpolation: exact for linear fields
+
+
+PHASE 7: Dataset Generation
+==============================
+
+File: dataset.py (new)
+
+  @dataclass
+  class PriorSpec:
+      """Prior distribution over profile parameters theta.
+
+      Uses a Gaussian prior N(mean, cov) — NOT uniform. Required because:
+        (a) SBC demands the generative prior match the inference prior exactly.
+        (b) Laplace approximation needs H = I(theta) + C0_inv, which requires
+            a proper Gaussian prior (flat/uniform makes C0_inv undefined).
+        (c) Physical admissibility enforced by rejection sampling after drawing
+            from the Gaussian (reject if j_phi < 0 or outside physical bounds).
+      """
+      mean: ndarray       # (n_params,) -- prior mean mu_0
+      cov: ndarray        # (n_params, n_params) -- prior covariance C_0
+      cov_inv: ndarray    # (n_params, n_params) -- prior precision C_0^{-1}
+      bounds: tuple       # (low, high) ndarrays -- physical admissibility bounds (for rejection)
+
+      def sample(self, rng: np.random.Generator) -> ndarray:
+          """Draw one theta ~ N(mean, cov), reject if outside bounds."""
+
+      def sample_batch(self, n: int, rng) -> ndarray:
+          """(n, n_params) array of prior samples (rejection-sampled)."""
+
+      def log_prior(self, theta: ndarray) -> float:
+          """Log-density of N(mean, cov) at theta. Used in log_posterior."""
+
+      # DESIGN NOTE: Rejection sampling (reject c_k < 0) makes the effective
+      # prior a TRUNCATED Gaussian, not a full Gaussian. But log_prior returns
+      # the full Gaussian density. For SBC validity (Talts et al.), these must
+      # match exactly. Two options:
+      #   (a) Make C_0 tight enough that rejection is < 1% (truncation negligible).
+      #   (b) Reparameterize: c_k = exp(alpha_k), prior on alpha is full Gaussian.
+      #       Then c_k > 0 automatically, no rejection, prior matches exactly.
+      # Option (b) is cleaner. Decide at implementation time.
+
+  class SyntheticDatasetGenerator:
+      """Generate (theta, y_pred, y_noisy) dataset by solving GS for many theta.
+
+      For each sample:
+        1. Draw theta from prior
+        2. profile.set_parameter_vector(theta)
+        3. solver.solve() (warm-start from previous if similar theta)
+        4. Reject if not converged
+        5. y_pred = diagnostic_op.observe(result)
+        6. Store (theta, y_pred)
+      """
+
+      def __init__(self, config: GSConfig, boundary: PlasmaBoundary,
+                   prior: PriorSpec, diagnostic_op: DiagnosticOperator): ...
+
+      def generate(self, n_samples: int, seed: int,
+                   output_path: str = None) -> dict:
+          """
+          Returns dict:
+            'theta':          (n_valid, n_params) -- profile parameters
+            'y_pred':         (n_valid, n_obs) -- clean observations
+            'converged_mask': (n_samples,) bool -- which samples converged
+            'psi_grid':       (n_valid, nr, nz) -- optional, if store_psi_grid=True
+
+          Saves to .npz if output_path ends with .npz
+          Saves to HDF5 if output_path ends with .h5 or .hdf5
+          """
+
+Key implementation details:
+  - Warm starting: reuse previous psi as initial guess when theta changes slightly.
+    Sort theta samples to maximize similarity between consecutive solves.
+  - Parallelism: multiprocessing.Pool with n_workers (from DatasetConfig).
+    Each worker gets its own solver instance (grid + operator are read-only).
+  - Rejection: if solver doesn't converge in max_iter, skip that sample.
+    Track and report rejection rate -- high rejection means prior is too wide.
+  - Checkpointing: save every chunk_size samples (from DatasetConfig).
+    Resume from last checkpoint if interrupted.
+
+Storage format:
+  - Pilot dataset (10k samples): .npz (simple, fast, good for prototyping)
+  - Main dataset (50k samples): HDF5 with chunking (better for large data,
+    supports partial reads, metadata storage)
+
+Tests (test_dataset.py, new):
+  - Generate 100 samples: check array shapes
+  - All y_pred values finite (no NaN from unconverged solves)
+  - theta values within prior bounds
+  - Convergence rate > 90% for reasonable prior
+  - Deterministic: same seed -> same dataset
+
+
+PHASE 8: Forward Operator Wrapper
+====================================
+
+File: forward_model.py (new)
+
+This is the clean interface the surrogate learns and the Bayesian inversion calls.
+
+  class ForwardModel:
+      """G(theta) -> y_pred: the complete forward operator.
+
+      Composes:
+        profile.set_parameter_vector(theta)
+        -> solver.solve()
+        -> diagnostic_op.observe(result)
+      """
+
+      def __init__(self, solver: FixedBoundaryGSSolver,
+                   diagnostic_op: DiagnosticOperator):
+          self.solver = solver
+          self.diagnostic_op = diagnostic_op
+
+      def __call__(self, theta: ndarray) -> ndarray:
+          """Evaluate G(theta) -> y in R^m.
+          Returns NaN vector if solver doesn't converge."""
+
+      def jacobian(self, theta: ndarray, eps: float = 1e-5) -> ndarray:
+          """Central finite-difference Jacobian J in R^(m x p).
+
+          J[i, j] = (G_i(theta + eps*e_j) - G_i(theta - eps*e_j)) / (2*eps)
+
+          Cost: 2p forward solves (2 * n_params GS solutions).
+          This is why the neural surrogate is needed -- autodiff through
+          the surrogate replaces these expensive finite-difference Jacobians.
+          """
+
+      def fisher_information(self, theta: ndarray, noise_model: NoiseModel,
+                             eps: float = 1e-5) -> ndarray:
+          """Fisher information matrix I(theta) = J^T Sigma^{-1} J.
+          (Exact for Gaussian noise, not an approximation.)
+
+          Shape: (n_params, n_params).
+          Eigenspectrum reveals identifiable vs sloppy parameter directions.
+
+          NOTE: I(theta) may be singular/rank-deficient — this is expected
+          and is the thesis's central finding. Do NOT invert I(theta) directly.
+          For Laplace approximation, use the full posterior Hessian:
+            H = I(theta) + C0_inv    (where C0_inv = prior precision)
+          H is always positive definite if the prior is proper Gaussian.
+          """
+
+      def posterior_hessian(self, theta: ndarray, noise_model: NoiseModel,
+                            prior_precision: ndarray, eps: float = 1e-5) -> ndarray:
+          """Full posterior Hessian H = I(theta) + C0^{-1}.
+
+          Always positive definite (unlike I(theta) alone).
+          Laplace covariance = H^{-1} = (I(theta) + C0^{-1})^{-1}.
+          """
+
+      @property
+      def n_params(self) -> int: ...
+
+      @property
+      def n_obs(self) -> int: ...
+
+Usage for identifiability analysis:
+  I = forward_model.fisher_information(theta_true, noise_model)
+  eigenvalues, eigenvectors = np.linalg.eigh(I)
+  # Large eigenvalue = well-identified direction (stiff)
+  # Small eigenvalue = sloppy/locally non-identifiable direction
+  # Ratio max/min = condition number of the inverse problem
+  # NOTE: This is LOCAL identifiability at theta_true (Rothenberg 1971).
+  #       Global non-identifiability (distinct theta1 != theta2 with
+  #       G(theta1) ≈ G(theta2)) requires separate demonstration.
+
+  # For Laplace approximation, use full Hessian:
+  H = forward_model.posterior_hessian(theta_true, noise_model, C0_inv)
+  laplace_cov = np.linalg.inv(H)  # always well-defined with proper prior
+
+Tests (test_forward_model.py, new):
+  - G(theta) returns correct shape (n_obs,)
+  - Jacobian shape (n_obs, n_params)
+  - Jacobian symmetry: finite-diff from left and right are consistent
+  - Jacobian convergence: error decreases as eps -> 0 (until roundoff)
+  - Fisher matrix is symmetric positive semi-definite
+  - Posterior Hessian H = I + C0_inv is positive definite
+  - Laplace covariance H^{-1} is computable (no singular matrix error)
+  - Known test case: constant profile -> check analytic Jacobian if available
+
+
+POST-SOLVER PIPELINE (after Phases 4-8)
+=========================================
+
+Framework: JAX for the small MLP and all downstream BlackJAX inference;
+chaospy for sparse adaptive PCE. The surrogate that feeds the Bayesian
+inversion is chosen by measurement, not by assumption — see
+Project Outline/Surrogate Strategy for the full plan.
+
+Dependencies:
+  - JAX (core autodiff + array computation, MLP + BlackJAX inference)
+  - Flax or Equinox (neural network layers)
+  - chaospy (sparse adaptive PCE: Blatman-Sudret LARS + hybrid LOO)
+  - Optax (optimizers for MAP estimation + MLP training)
+  - BlackJAX (NUTS/HMC posterior sampling)
+  - h5py (dataset I/O)
+
+These components live OUTSIDE gs_solver/ and will be designed when we get there.
+
+
+1. Forward Surrogate — two candidates, one winner
+
+   Core commitment: build both surrogates on the same (theta, y) data,
+   measure against the same tests, and choose the primary by a pre-stated
+   decision rule. No surrogate family is assumed superior in advance.
+
+   Pre-registered hypotheses (tested, not assumed):
+     H1 (smoothness):   G(theta) is smooth over the prior support
+     H2 (sparsity):     low-order theta interactions dominate
+     H3 (feasibility):  at least one surrogate reaches RMSE ~10x below the
+                        diagnostic noise floor on held-out data
+
+   Candidate A — sparse adaptive PCE (primary if H1 + H2 hold)
+   - Library: chaospy (or equivalent: UQpy, OpenTURNS)
+   - Basis: Legendre polynomials (Gaussian input after reparameterization)
+   - Truncation: hyperbolic q = 0.5-0.7, max total degree p = 6-8 initially
+   - Coefficient selection: Blatman-Sudret LARS + hybrid LOO
+   - Input: theta in R^K (profile coefficients, K = 6-10)
+   - Output: y in R^m (all sensor readings, fixed layout)
+   - Built per-output scalar expansion or vector regression (decide at impl.)
+   - Jacobian: closed form from PCE coefficients (no finite differences)
+   - Sobol indices: analytic from coefficients (essentially free)
+
+   Candidate B — small MLP (cross-check + fallback)
+   - Architecture: MLP in JAX (Flax or Equinox), ~3 hidden layers x 64, tanh
+   - Input: theta in R^K
+   - Output: y in R^m
+   - Loss: MSE on observation predictions
+   - jax.grad / jax.jacobian provide autodiff Jacobians
+   - Primary only if the PCE candidate fails its criteria, or if theta
+     dimension grows beyond PCE's sweet spot
+
+   Training data: from SyntheticDatasetGenerator (Phase 7)
+     Pilot: 2000 training + 500 test (theta, y) pairs on the same prior.
+     Expand if either candidate is undertrained.
+     Same train/val/test split for both candidates.
+
+   Measurement protocol (run identically on both candidates):
+   - Predictive RMSE (overall and per-sensor)
+   - Jacobian quality vs true-solver FD Jacobian at 10-20 test points
+       pass/fail: max relative error in J column norms < 5%, Fisher
+       eigenvalue ordering preserved, principal eigenvectors aligned
+       within a small angle
+   - Sobol sensitivity index stability
+   - Evaluation cost per G(theta) call and per Jacobian
+   - Edge-of-prior stress test (5th / 95th percentile regions)
+
+   Decision rule (fixed before inspecting results):
+   Primary surrogate = candidate that satisfies all three of
+     (a) lower held-out RMSE on the common test set,
+     (b) held-out RMSE at least ~10x below the diagnostic noise floor, and
+     (c) preserves the true-solver Fisher eigenspectrum (ordering and
+         principal directions).
+   If both pass: PCE wins on speed + analytic Sobol.
+   If only MLP passes: MLP is primary; PCE is kept as a smoothness/sparsity
+   diagnostic only.
+   The losing candidate still appears in the thesis as a documented
+   comparison — it is not discarded.
+
+2. Neural Surrogate — DeepONet (sensor design only)
+   - Architecture: DeepONet in JAX
+   - Branch net: ingests theta (profile coefficients)
+   - Trunk net: encodes sensor query (R, Z, sensor_type)
+   - Output: predicted measurement at queried sensor location
+   - Used ONLY for sensor ablation / optimal experimental design (Phase 13)
+   - NOT used for the main Bayesian inversion (the Phase 9 primary surrogate is)
+   - File: deeponet.py (prototype exists at project root, needs JAX rewrite)
+
+3. Bayesian Inversion (BlackJAX + JAX)
+   - Gaussian likelihood from NoiseModel
+   - Prior: Gaussian prior N(mu_0, C_0) — NOT uniform. Required because:
+     (a) I(theta) is rank-deficient, so Laplace with flat prior is undefined
+     (b) Gaussian prior makes the posterior Hessian always positive definite
+     (c) Even a weakly informative prior (large C_0) suffices
+   - PriorSpec must provide: mean mu_0, covariance C_0, precision C0_inv
+   - log_posterior(theta) = log_likelihood(y_obs, surrogate(theta)) + log_prior(theta)
+     -> differentiable (JAX autodiff for MLP, closed-form gradient for PCE)
+   - MAP estimation: Optax (L-BFGS or Adam) minimizing -log_posterior
+   - Laplace approximation: H = jax.hessian(-log_posterior) at theta_MAP
+     -> posterior ~ N(theta_MAP, H^{-1})
+     NOTE: H = -d^2/dtheta^2 [log_likelihood + log_prior]. For nonlinear G(theta),
+     the log-likelihood Hessian includes second-order residual terms beyond
+     J^T Sigma^{-1} J. Writing "H = I(theta) + C0_inv" is the Gauss-Newton
+     approximation (drops those terms). Using jax.hessian gives the EXACT
+     Hessian, which is the correct Laplace ingredient. The thesis distinguishes
+     I(theta) = J^T Sigma^{-1} J (identifiability tool, expected Fisher) from
+     H_LL(theta) = full observed negative log-likelihood Hessian (Laplace input).
+   - NUTS posterior sampling: BlackJAX NUTS using jax.grad(log_posterior)
+     -> adaptive step size, mass matrix, no manual tuning
+   - Diagnostics: R-hat, ESS, divergent transitions (BlackJAX provides these)
+
+4. Calibration
+   - Posterior predictive checks (PPC): sample theta from posterior,
+     forward-simulate via surrogate, compare distribution to observed data
+   - Simulation-based calibration (SBC): for many true theta, run full
+     inference, check rank statistics are uniform (Talts et al. 2018)
+     IMPORTANT: Raw MCMC samples must be ESS-thinned before computing rank
+     statistics. Thin by d = ceil(L/ESS) per parameter. Without thinning,
+     autocorrelated chains produce artificial U-shaped histograms that mimic
+     miscalibration (false positive).
+   - Coverage tests: do X% credible intervals contain truth X% of the time?
+
+5. Identifiability Analysis
+   - Fisher information: I(theta) = J(theta)^T Sigma^{-1} J(theta)
+     J = autodiff Jacobian of the primary surrogate (closed form for PCE,
+     jax.jacobian for MLP) — verified against true-solver FD Jacobian
+   - Eigenspectrum at multiple theta values
+   - Sloppy vs stiff parameter directions (Transtrum/Gutenkunst theory)
+   - Sobol global sensitivity indices as a companion to Fisher
+     (analytic from PCE coefficients if PCE wins; MC through surrogate otherwise)
+   - Sensor ablation via DeepONet: remove sensors, recompute Fisher,
+     measure info loss
+   - Optimal experimental design: which sensor placements maximize the
+     smallest Fisher eigenvalue? (uses DeepONet trunk for arbitrary locations)
+
+6. Robustness
+   - Basis-convergence: repeat pipeline with K = 6, 8, 10 spline knots
+   - Profile-family sensitivity: B-spline vs Lao-polynomial baseline
+   - Noise sweep: diagnostic noise from high down toward near-noiseless
+   - Sensor ablation: baseline vs reduced vs OED-optimized layouts
+   - All robustness runs use the Phase 9 primary surrogate
+
+7. Thesis Plots & Reproducibility
+   - All plots go in Plots, Graphs, Results/
+   - Publication quality: labeled axes, colorbars, legends
+   - Reproducible: fixed seeds, saved configs, script-driven

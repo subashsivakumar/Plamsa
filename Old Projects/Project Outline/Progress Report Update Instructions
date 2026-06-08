@@ -1,0 +1,157 @@
+# Instructions for Updating thesis_progress_report.tex
+
+These instructions apply every time you are asked to update the progress
+report at:
+  /Users/subashsivakumar22/Desktop/Thesis/Thesis Code/thesis_progress_report.tex
+
+Read the current file before making any changes. Never restructure existing
+sections. Only add, not rewrite, unless a specific correction is requested. Also this is 
+meant to be more mathematical and methods based to show people what the problem is and what steps we took
+and the reason why and what they all mean, and make sure you label all the variables and symbols
+and define keywords.
+
+---
+
+## What triggers an update
+
+A phase moves from "planned" to "done." The user will tell you which phase
+completed and supply a brief of the key results (numbers, decisions, caveats).
+Do not infer results from code or other files — use only what the user gives
+you. If a required piece of information is missing, insert \todo{MISSING: ...}
+rather than inventing it.
+
+---
+
+## The four mechanical changes (always apply all four)
+
+### 1. Pipeline table (currently lines ~171–184)
+
+Change the Status cell for the completed phase from "planned" to "done."
+Do not touch any other cell. Example:
+
+  Before:  9 & Forward surrogate & PCE vs.\ MLP bake-off & planned\\
+  After:   9 & Forward surrogate & PCE vs.\ MLP bake-off & done\\
+
+### 2. Document subtitle (currently line ~58)
+
+Extend the phase range. Example:
+
+  Before:  Progress Report --- Forward Pipeline (Phases 1--8)
+  After:   Progress Report --- Forward Pipeline (Phases 1--9)
+
+### 3. Abstract (currently lines ~65–86)
+
+Add one sentence to the end of the abstract describing what the new
+completed phase produced, in the same register as the existing abstract
+sentences. Keep it to one sentence. Example style:
+
+  "Phase 9 established the sparse adaptive PCE (LARS-fixed, degree 8,
+  q-norm 0.6, Hermite basis) as the primary forward surrogate, qualifying
+  under all pre-registered criteria with held-out RMSE $3.84\times10^{-4}$
+  --- approximately $18\times$ below the median noise floor."
+
+### 4. Summary section (currently lines ~925–951)
+
+Add one sentence to the final paragraph of the Summary section, after the
+existing content, following the same comma-separated inventory style.
+
+---
+
+## Promoting a Roadmap subsection into a full section
+
+When a phase completes, its roadmap subsection (currently in
+\section{Roadmap: Phases 9--13}) becomes a new full \section{} inserted
+before \section{Roadmap}.
+
+Rules for the new section:
+
+1. Match the depth and register of Sections 2--8 exactly. Each existing
+   completed section has: a physics/math motivation subsection, derivations
+   with numbered equations, and at least one remark or definition environment
+   where a subtlety is flagged. Do the same.
+
+2. Use the established LaTeX macros — never redefine them or use raw symbols
+   where a macro exists:
+     \jphi          toroidal current density j_φ
+     \psinorm       normalized flux ψ̄
+     \Lapstar        Δ* operator
+     \Jbf           Jacobian matrix J
+     \Id            Fisher information I(θ)
+     \Hbf           Hessian H
+     \Cbf           covariance C
+     \Fbf           free function F
+     \Sigmabf       noise covariance Σ
+     \thetabf       parameter vector θ
+     \ybf           observation vector y
+     \Bp            poloidal field magnitude
+     \rank, \trace, \diag  operators
+
+3. Number all equations with \label{eq:phase<N>-<descriptor>}. Cross-reference
+   with \Cref{}, never \ref{}.
+
+4. Caveats and v1 limitations go in \begin{remark}...\end{remark} blocks,
+   exactly as in Section 7 (the diagnostics remark at lines ~559--569).
+
+5. The section title should match the roadmap subsection title exactly.
+   Example: \subsection{Phase 9 --- Forward surrogate (measurement-first)}
+   becomes \section{Forward surrogate}\label{sec:surrogate}.
+
+6. Update the \section{Roadmap} title and its opening cross-reference
+   sentence to exclude the newly promoted phase. Example:
+
+     Before:  \section{Roadmap: Phases 9--13}
+     After:   \section{Roadmap: Phases 10--13}
+
+     Before:  "Components 9--13 (\Cref{sec:roadmap}) are the planned next phases."
+     After:   "Component 9 (\Cref{sec:surrogate}) and components 10--13
+               (\Cref{sec:roadmap}) cover the surrogate and remaining phases."
+
+7. Update the pipeline overview paragraph (lines ~157--162) to include the
+   new section in the \Cref list.
+
+---
+
+## Adding bibliography entries
+
+New \bibitem entries go in the existing thebibliography block, in citation-key
+alphabetical order. Follow the existing format exactly:
+
+  \bibitem{AuthorYear}
+  F.\ Initial Lastname, (additional authors,)
+  \emph{Title in sentence case},
+  Journal/Venue Volume:Pages (Year).
+
+Do not add a \bibitem unless the section body actually contains a \cite{} for
+it. Do not use BibTeX — the file uses manual thebibliography throughout.
+
+---
+
+## What NOT to do
+
+- Do not rewrite or reorganize any existing section.
+- Do not change any equation that is already in the file, unless correcting
+  a specific typo the user points out.
+- Do not invent numerical results, equation forms, or design decisions.
+  If the user's brief omits a number, write \todo{MISSING: value needed}.
+- Do not add comments to the LaTeX source.
+- Do not alter the macro definitions in the preamble.
+- Do not change the document class, geometry, or package list.
+- Do not add \newpage, \clearpage, or explicit spacing commands —
+  LaTeX's defaults are intentional.
+- Do not touch Research Papers/ or Books, Paper, Study copy/.
+
+---
+
+## Checklist before finishing
+
+[ ] Pipeline table row updated to "done"
+[ ] Subtitle phase range extended
+[ ] Abstract has one new sentence
+[ ] New full \section{} inserted before \section{Roadmap}
+[ ] \section{Roadmap} title and opening sentence updated
+[ ] Pipeline overview \Cref list updated
+[ ] Summary section has one new sentence
+[ ] All new equations are labeled and cross-referenced with \Cref
+[ ] All new \cite{} keys have a matching \bibitem
+[ ] No \todo{} left unresolved (unless a number was genuinely not supplied)
+[ ] pytest tests/ -v still passes (if any solver code was touched — unlikely)

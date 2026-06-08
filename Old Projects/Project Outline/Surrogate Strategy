@@ -1,0 +1,212 @@
+SURROGATE STRATEGY — Measurement-First Plan
+=============================================
+
+Context
+-------
+Phase 9 of the thesis needs a fast, autodiff-compatible forward surrogate
+theta -> y that can be called hundreds of thousands of times during NUTS
+sampling and that exposes stable Jacobians for identifiability analysis.
+
+Two candidate surrogate families are natural given the problem shape
+(theta dimension K = 6-10, sensor dimension m ~ 16-32, smooth fixed-boundary
+Grad-Shafranov forward map):
+
+  - Sparse adaptive Polynomial Chaos Expansion (PCE)
+  - Small MLP in JAX
+
+The critical rule: no family is assumed superior in advance. Both are built
+on the same (theta, y) dataset, measured against the same tests, and the
+primary surrogate is chosen by evidence before inspecting any posterior
+result.
+
+
+Core commitment
+---------------
+Build both surrogates. Measure. Let evidence decide.
+
+
+Pre-registered hypotheses (tested, not assumed)
+-----------------------------------------------
+H1 (smoothness):
+   The forward map G(theta) = y is smooth over the prior support.
+   Operational test: LOO error of low-order PCE (degree p = 4) plus visual
+   inspection of residuals vs theta components.
+
+H2 (sparsity of effects):
+   Low-order interactions dominate G(theta). Most high-order PCE coefficients
+   are negligible.
+   Operational test: LARS + hybrid LOO sparsity ratio; number of active
+   terms vs total basis size.
+
+H3 (feasibility / noise floor):
+   At least one of the candidate surrogates can reach an RMSE at least
+   ~10x below the diagnostic noise floor on held-out data.
+   Operational test: held-out RMSE / median(sigma) on the test split.
+
+If H1 and H2 both hold, the PCE candidate is expected to be competitive.
+If H1 fails (the map is genuinely kinky in theta), the MLP is expected to
+be the primary. If H3 fails for both, the prior is too wide, the sensor
+model is too poor, or more training data is needed — in any case, the
+downstream Bayesian inversion is not yet trustworthy.
+
+
+Fixed decisions (not subject to measurement)
+--------------------------------------------
+- Profile basis: B-spline j_phi with K = 6-10 knots, Lao polynomial baseline
+- Forward model: fixed-boundary FD GS solver, D-shape ITER-like geometry
+- Sensor count: m ~ 16-32 magnetic sensors near the LCFS
+- Prior: Gaussian C_0 (possibly reparameterized to guarantee positivity)
+- Sampler: BlackJAX NUTS
+- Identifiability tools: Fisher I(theta) (local) and Sobol indices (global)
+- Laplace ingredient: full posterior Hessian via jax.hessian, not the
+  Gauss-Newton approximation I(theta) + C_0^{-1}
+
+
+Candidate A — sparse adaptive PCE
+---------------------------------
+- Library: chaospy (or equivalent: UQpy, OpenTURNS)
+- Basis: Legendre polynomials (Gaussian input after reparameterization)
+- Truncation: hyperbolic q = 0.5-0.7, max total degree p = 6-8 to start
+- Coefficient selection: Blatman-Sudret LARS with hybrid LOO selection
+- Built per-output scalar expansion or vector regression — to be decided
+  at implementation time
+- Gradients: closed form from PCE coefficients (no finite differences)
+- Sobol sensitivity indices: analytic from coefficients (essentially free)
+
+Rationale for why PCE is a serious candidate for this problem (not a promise
+of success):
+  - K in the 6-10 range is the regime where sparse PCE has historically been
+    competitive with neural surrogates for smooth PDE forward maps
+  - Analytic Jacobians and analytic Sobol indices make identifiability
+    analysis cheap and exact
+  - Training cost is tiny compared to neural network training
+
+Caveats:
+  - If G is not smooth enough in theta, PCE degrades quickly with degree
+  - If high-order interactions matter, sparse truncation misses them
+  - Scaling to much larger K (e.g. 20+) is expensive
+  These are possible failure modes, not deal-breakers. They are exactly what
+  the measurement protocol exists to detect.
+
+
+Candidate B — small MLP
+-----------------------
+- Framework: JAX + Flax or Equinox
+- Architecture: 3 hidden layers x 64 units, tanh activation (baseline)
+- Input: theta in R^K
+- Output: y in R^m
+- Loss: MSE on sensor predictions
+- Optimizer: Adam (Optax), LR schedule if needed
+- Gradients: jax.grad, jax.jacobian
+
+Rationale for MLP as a serious candidate:
+  - Handles non-smoothness and higher-order interactions without redesign
+  - Trivially scales to larger theta dimension
+  - Already in the JAX ecosystem required for BlackJAX inference
+
+Caveats:
+  - Can have 1% prediction error but 10-20% Jacobian error (gradient
+    amplification through layers)
+  - Needs more training data than PCE for a comparable fit on smooth maps
+  - Training variance across random seeds must be controlled
+
+
+Shared training data
+--------------------
+Both candidates are trained on the same (theta, y) dataset produced by
+SyntheticDatasetGenerator (Phase 7):
+  - Pilot: 2000 training + 500 test pairs
+  - Expand if either candidate is undertrained
+  - theta sampled from the Gaussian prior used for inference
+  - y = G(theta) = DiagnosticOperator.observe(solver.solve(theta))
+    (with and without noise, both stored)
+  - Same train / validation / test split for both candidates
+
+
+Measurement protocol
+--------------------
+Run identical tests on both surrogates against the same held-out set and
+against the true GS solver:
+
+1. Predictive accuracy
+   - Overall held-out RMSE
+   - Per-sensor RMSE (detect systematic biases)
+   - Residual plots
+
+2. Jacobian quality
+   - Compare surrogate Jacobian J_surr(theta*) to finite-difference Jacobian
+     J_fd(theta*) from the true GS solver at 10-20 test points
+   - Metric: max relative error in J column norms
+   - Metric: Fisher eigenvalue ordering preserved
+   - Metric: principal eigenvector alignment within a small angle
+
+3. Global sensitivity
+   - Sobol indices (analytic for PCE, Monte Carlo through surrogate for MLP)
+   - Agreement between the two surrogates, and against indices computed
+     from the true solver on a small sample
+
+4. Evaluation cost
+   - Wall time per G(theta) call
+   - Wall time per Jacobian
+
+5. Edge-of-prior stress test
+   - Accuracy on a held-out set drawn from the 5th / 95th percentile regions
+     of the prior, not just near the mean
+
+
+Decision rule (fixed before inspecting results)
+------------------------------------------------
+Primary surrogate = candidate that satisfies all three of:
+
+  (a) Lower held-out RMSE on the common test set
+  (b) Held-out RMSE at least ~10x below the diagnostic noise floor
+  (c) Preserves the true-solver Fisher eigenspectrum (ordering + principal
+      directions) at all sampled test points
+
+Tie-breaker if both pass: PCE is primary (speed + analytic Sobol indices).
+If only MLP passes: MLP is primary, PCE is kept as a smoothness/sparsity
+diagnostic.
+If neither passes: the training set is expanded, the prior is tightened
+to where it should realistically live, or the surrogate space is expanded
+(deeper MLP, ResNet, higher-degree PCE). In every case, the decision rule
+is applied again before moving on.
+
+Whatever loses is still included in the thesis as a documented comparison —
+it is not discarded.
+
+
+Downstream pipeline (once a primary surrogate is chosen)
+---------------------------------------------------------
+1. Bayesian posterior via BlackJAX NUTS through the primary surrogate
+   log_posterior(theta) = log_likelihood(y_obs, surrogate(theta)) + log_prior(theta)
+2. MAP via Optax, Laplace covariance via jax.hessian at theta_MAP
+3. Fisher eigenspectrum at theta_MAP (and several other posterior points)
+4. Sobol global sensitivity indices
+5. Basis-convergence check with K = 6, 8, 10 B-spline knots
+6. Spline vs Lao-polynomial robustness check
+7. Sensor ablation: baseline vs reduced vs OED-optimized layout
+   (Phase 13 / DeepONet)
+8. Re-run posterior with optimized sensor layout using the same primary
+   surrogate family, for an apples-to-apples comparison
+
+
+Rules of conduct
+----------------
+- Performance numbers (training size, LOO error, active terms, etc.) are
+  results to measure, not premises to build the pipeline around.
+- Distinguish priors (why a candidate is plausible) from evidence (how it
+  actually performs here).
+- Do not categorically rank surrogate families. Contemporary comparisons
+  show that no single surrogate family is universally superior for smooth
+  PDE forward maps in this dimensional regime.
+- The decision rule is written before looking at results, not after.
+- If the decision rule has to change mid-experiment (e.g. because the noise
+  floor is re-estimated), record the change and the reason — do not silently
+  re-rank the surrogates.
+
+
+Related documents
+-----------------
+- `Updated Project Outline 2.0`  Phase 9 summary of the same plan
+- `Codebase Hygiene`              post-solver pipeline API and dependencies
+- `CLAUDE.md`                     top-level project instructions

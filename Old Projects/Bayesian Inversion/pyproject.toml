@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bayesian_inversion"
+version = "0.1.0"
+description = "Phase 10: Bayesian inversion (MAP + Laplace + NUTS) on top of the Phase 9 PCE surrogate"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy>=1.24",
+    "scipy>=1.10",
+    "matplotlib>=3.7",
+    "jax>=0.4.20",
+    "jaxlib>=0.4.20",
+    "optax>=0.2",
+    "blackjax>=1.0",
+    "arviz>=0.18",
+]
+# Note: gs_solver and forward_surrogate are sibling packages, not on PyPI.
+# tests/conftest.py adds them to sys.path; downstream scripts must do the
+# same or install them editably.
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.0",
+    "pytest-cov>=4.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["bayesian_inversion*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-v"

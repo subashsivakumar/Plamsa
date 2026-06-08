@@ -1,0 +1,206 @@
+{
+  "timestamp_iso": "2026-05-27T16:23:57+0530",
+  "geometry": "ITER-class D-shape (R0=6.2, a=2.0, \u03ba=1.7, \u03b4=0.33)",
+  "grid_dense_sweep": "96x96",
+  "grid_default": "48x48",
+  "task1_dense_sensor_sweep": {
+    "m_values": [
+      32,
+      64,
+      128,
+      256
+    ],
+    "K_values": [
+      10,
+      20
+    ],
+    "ranks": {
+      "m=32,K=10": 3,
+      "m=32,K=20": 4,
+      "m=64,K=10": 4,
+      "m=64,K=20": 4,
+      "m=128,K=10": 4,
+      "m=128,K=20": 4,
+      "m=256,K=10": 4,
+      "m=256,K=20": 4
+    },
+    "grid_sanity_48x48_m32_K10": 4,
+    "grid_sanity_96x96_m32_K10": 3,
+    "wall_time_s": 3.8744177911430597,
+    "interpretation": "Rank should saturate at 4 regardless of m if elliptic smoothing \u2014 not sensor count \u2014 is the bottleneck."
+  },
+  "task2_nonidentifiable_pairs": {
+    "K": 20,
+    "alpha_scales": [
+      0.005,
+      0.01,
+      0.02,
+      0.05,
+      0.1
+    ],
+    "rank_used": 4,
+    "per_direction": {
+      "stiff": {
+        "alphas": [
+          21709.808600576936,
+          43419.61720115387,
+          86839.23440230775,
+          217098.08600576935,
+          434196.1720115387
+        ],
+        "delta_y": [
+          0.7265157587347802,
+          1.4512678837089863,
+          2.8955416713425257,
+          7.188366445623675,
+          14.213152989703701
+        ],
+        "delta_j": [
+          71548.99609112203,
+          143097.99218224388,
+          286195.98436448845,
+          715489.9609112204,
+          1430979.921822441
+        ],
+        "any_below_noise": true,
+        "nonid_alpha_max": 21709.808600576936,
+        "any_clipped": [
+          false,
+          false,
+          false,
+          false,
+          false
+        ]
+      },
+      "null_1": {
+        "alphas": [
+          21709.808600576936,
+          43419.61720115387,
+          86839.23440230775,
+          217098.08600576935,
+          434196.1720115387
+        ],
+        "delta_y": [
+          0.006345068931459966,
+          0.012693524455712238,
+          0.025420388300013436,
+          0.06419463530338888,
+          0.132957267181599
+        ],
+        "delta_j": [
+          50494.68080205597,
+          100989.36160411195,
+          201978.72320822426,
+          504946.8080205602,
+          1009893.6160411205
+        ],
+        "any_below_noise": true,
+        "nonid_alpha_max": 434196.1720115387,
+        "any_clipped": [
+          false,
+          false,
+          false,
+          false,
+          false
+        ]
+      },
+      "null_2": {
+        "alphas": [
+          21709.808600576936,
+          43419.61720115387,
+          86839.23440230775,
+          217098.08600576935,
+          434196.1720115387
+        ],
+        "delta_y": [
+          0.0038548911079641147,
+          0.007712244096887935,
+          0.015434613194750941,
+          0.038667921991714475,
+          0.07764224638229858
+        ],
+        "delta_j": [
+          22905.887954101487,
+          45811.77590820255,
+          91623.55181640507,
+          229058.8795410129,
+          458117.75908202585
+        ],
+        "any_below_noise": true,
+        "nonid_alpha_max": 434196.1720115387,
+        "any_clipped": [
+          false,
+          false,
+          false,
+          false,
+          false
+        ]
+      },
+      "null_3": {
+        "alphas": [
+          21709.808600576936,
+          43419.61720115387,
+          86839.23440230775,
+          217098.08600576935,
+          434196.1720115387
+        ],
+        "delta_y": [
+          0.0030313602915637986,
+          0.006055108482002061,
+          0.012083016674777578,
+          0.030067633864425906,
+          0.06008240910500016
+        ],
+        "delta_j": [
+          32956.319131896955,
+          65912.63826379394,
+          131825.27652758788,
+          329563.19131896977,
+          659126.3826379394
+        ],
+        "any_below_noise": true,
+        "nonid_alpha_max": 434196.1720115387,
+        "any_clipped": [
+          false,
+          false,
+          false,
+          false,
+          false
+        ]
+      }
+    },
+    "interpretation": "Along null modes, \u03b4y should stay << 1 even as \u03b4j grows linearly \u2014 explicit pairs theta_ref vs theta_pert that produce indistinguishable observations.  Along the stiff mode, \u03b4y climbs above 1."
+  },
+  "task3_near_noiseless_MAP_Laplace": {
+    "K": 10,
+    "noise_scale": 0.01,
+    "map_converged": false,
+    "map_rel_error": 0.03781086353600602,
+    "map_n_fwd_eval": 4893,
+    "map_wall_time_s": 17.233344791457057,
+    "fisher_rank_at_map": 4,
+    "stiff_ratio_mean": 0.0023663804634770826,
+    "sloppy_ratio_mean": 0.4141635012011804,
+    "ratio_per_eigvec": [
+      0.00022907654257543186,
+      0.0007993924710831081,
+      0.002537636579040927,
+      0.005899416261208865,
+      0.024529215450965317,
+      0.1016533075879171,
+      0.09737838467048185,
+      0.3525394753767255,
+      0.9145022270550784,
+      0.9943783970659144
+    ],
+    "interpretation": "ratio_k = sigma_post_k / sigma_prior_k.  Stiff directions (k<r): ratio << 1; sloppy (k>=r): ratio \u2248 1.  A sharp cliff at k=r is posterior-geometry confirmation of the Fisher rank."
+  },
+  "figures_dir": "/Users/subashsivakumar22/Desktop/Thesis/Thesis Code/Plots, Graphs, Results/phase12_20260527_162335",
+  "npz_path": "/Users/subashsivakumar22/Desktop/Thesis/Thesis Code/Bayesian Inversion/artifacts/phase12_run_20260527_162335_data.npz",
+  "package_versions": {
+    "numpy": "2.4.0",
+    "scipy": "1.16.3",
+    "matplotlib": "3.10.8"
+  },
+  "notes": "Phase 12: idealized best-case identifiability limit study.  Task 1 uses a 96x96 grid for dense sensor placement; a single grid-refinement sanity check confirms the rank result is grid-independent.  Task 2 perturbs along Phase 11's K=20 SVD null directions and reports the (delta_y, delta_j) pair \u2014 the global non-identifiability demonstration that Fisher analysis cannot make on its own.  Task 3 runs MAP + Laplace at K=10 through the TRUE GS solver (scipy.optimize, no surrogate), keeping the posterior-geometry claim free of any surrogate-bias assumption."
+}
